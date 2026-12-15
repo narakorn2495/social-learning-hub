@@ -1,6 +1,6 @@
 /**
  * Data Layer (loadBundle + Cache-First + Grouping Helpers)
- * และ App Shell Orchestrator (3 หน้าหลัก, ค้นหาแบบ Substring + Debounce, การ์ดสื่อ, Preview)
+ * และ App Shell Orchestrator (3 หน้าหลัก, ค้นหาแบบ Substring + Debounce, การ์ดสื่อ, Preview, Flashcard)
  */
 const GAS_WEB_APP_URL = (typeof APP_CONFIG !== "undefined" && APP_CONFIG.gasWebAppUrl)
   || "https://script.google.com/macros/s/AKfycbxikPSxFQLDFLEYYp2lOA41CGheNEv5iGTYIosUDJVY81tKzBAVf26px9CnlsBtMcUJ/exec";
@@ -16,11 +16,10 @@ let currentBundle = null;
 let inflightBundlePromise = null;
 let isBundleLoaded = false;
 
-// สถานะตัวกรองฝั่ง Client (ใช้ข้อมูลจาก bundle ใน memory ทั้งหมด)
 const filterState = {
-  courseCategory: "all",   // ชิปกรองจากค่า category ที่มีจริงในวิชานั้น
-  courseFileType: "all",   // all | pdf | video | image
-  courseKeyword: "",       // ค้นหาในหน้าวิชา
+  courseCategory: "all",
+  courseFileType: "all",
+  courseKeyword: "",
   homeSearchTimer: null,
   courseSearchTimer: null,
   searchPageTimer: null
@@ -319,10 +318,6 @@ function getQuizzes(chapterKey) {
   return quizzes.filter((q) => matchChapterKey(q, chapterKey));
 }
 
-/**
- * ค้นหาสื่อฝั่ง Client แบบ Substring บน title + chapter + category + tag
- * (Normalize lowercase และรวมช่องว่างซ้ำ ไม่ใช้ split ช่องว่างอย่างเดียวสำหรับภาษาไทย)
- */
 function searchMaterialsInMemory(rawQuery, materialsList = null) {
   const normQuery = normalizeSearchText(rawQuery);
   if (!normQuery) return [];
@@ -423,12 +418,6 @@ function renderFileCard(file, options = {}) {
   `;
 }
 
-/**
- * ผูกเหตุการณ์ปุ่ม "ดู" ของการ์ดไฟล์ทั้งหมดภายใน container
- * - บันทึก store.viewedMaterials
- * - แสดงเครื่องหมาย "เปิดดูแล้ว" ทันทีโดยไม่ต้องโหลดหน้าใหม่
- * - เรียก mediaPreview.open() เพื่อโหลด iframe/img แบบ lazy
- */
 function bindFileCardPreviewEvents(containerEl, materialsList) {
   if (!containerEl) return;
   const byKey = new Map();
@@ -461,7 +450,7 @@ function bindFileCardPreviewEvents(containerEl, materialsList) {
 }
 
 // ==========================================
-// 5. Sidebar, Bottom Nav & 3 Main Views (Step 3)
+// 5. Sidebar, Bottom Nav & 3 Main Views
 // ==========================================
 function renderDesktopSidebar(activeRoute) {
   const sidebarEl = document.getElementById("desktopSidebar");
@@ -532,9 +521,6 @@ function updateBottomNavActive(route) {
   }
 }
 
-/**
- * 1. หน้าแรก (#/)
- */
 function renderHomeView(viewContainer) {
   const courses = getCourses();
   const lastVisited = store.get("lastVisited", null);
@@ -573,7 +559,6 @@ function renderHomeView(viewContainer) {
   viewContainer.innerHTML = `
     ${renderBreadcrumb([{ label: "หน้าแรก" }])}
     <div class="space-y-6">
-      <!-- ช่องค้นหาเด่นอยู่บนสุด -->
       <section aria-label="ค้นหาสื่อการเรียนรู้" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-2.5">
         <label for="homeSearchInput" class="block font-heading text-base font-bold text-slate-900 dark:text-slate-100">
           ค้นหาใบความรู้ วิดีโอ ภาพ หรือบทเรียน
@@ -588,10 +573,8 @@ function renderHomeView(viewContainer) {
         </div>
       </section>
 
-      <!-- การ์ดเรียนต่อจากที่ค้างไว้ (แสดงเมื่อมีข้อมูลใน store) -->
       ${continueCardHtml}
 
-      <!-- การ์ดวิชา 3 ใบ แตะได้ทั้งใบ -->
       <section aria-label="รายวิชา" class="space-y-3">
         <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">รายวิชาทั้งหมด</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -656,9 +639,6 @@ function renderHomeView(viewContainer) {
   }
 }
 
-/**
- * 2. หน้าวิชา (#/course/:courseKey)
- */
 function renderCourseView(viewContainer, courseKey) {
   const chapters = getChapters(courseKey);
   const allCourseMaterials = getMaterials(courseKey, "all");
@@ -678,7 +658,6 @@ function renderCourseView(viewContainer, courseKey) {
     return;
   }
 
-  // ดึงค่า category ที่มีอยู่จริงในวิชานี้
   const actualCategories = [...new Set(
     allCourseMaterials.map((m) => String(m.category || "").trim()).filter(Boolean)
   )];
@@ -709,7 +688,6 @@ function renderCourseView(viewContainer, courseKey) {
         <span class="text-sm text-slate-600 dark:text-slate-400">${chapters.length} บทเรียน • ${allCourseMaterials.length} สื่อ</span>
       </div>
 
-      <!-- ช่องค้นหาในหน้านี้ + ตัวกรองประเภทไฟล์ (fileType) -->
       <section aria-label="ตัวกรองและค้นหาในรายวิชา" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3.5">
         <div class="flex flex-col sm:flex-row gap-3">
           <input id="courseLocalSearch" type="search" value="${escapeHtml(filterState.courseKeyword)}"
@@ -733,7 +711,6 @@ function renderCourseView(viewContainer, courseKey) {
           </div>
         </div>
 
-        <!-- ชิปกรองจากค่า category ที่มีอยู่จริง -->
         ${actualCategories.length > 0 ? `
           <div class="flex items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="กรองตามหมวดหมู่">
             <button type="button" data-category-chip="all"
@@ -761,7 +738,6 @@ function renderCourseView(viewContainer, courseKey) {
         ` : ""}
       </section>
 
-      <!-- พื้นที่แสดงรายการบท หรือผลกรองสื่อ -->
       <div id="courseDynamicArea" class="space-y-4"></div>
     </div>
   `;
@@ -775,7 +751,6 @@ function renderCourseView(viewContainer, courseKey) {
       filterState.courseFileType !== "all" ||
       filterState.courseCategory !== "all";
 
-    // หากมีการพิมพ์ค้นหาหรือเลือกตัวกรอง ให้แสดงรายการไฟล์ที่ตรงเงื่อนไขในวิชานี้
     if (hasActiveFilter) {
       let matched = allCourseMaterials;
 
@@ -812,7 +787,6 @@ function renderCourseView(viewContainer, courseKey) {
       return;
     }
 
-    // แสดงรายการบท เรียงตามเลขนำหน้า (มีที่ว่างสำหรับแถบความก้าวหน้าในอนาคต)
     dynEl.innerHTML = `
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         ${chapters.map((ch, idx) => `
@@ -825,7 +799,6 @@ function renderCourseView(viewContainer, courseKey) {
               <h3 class="font-heading text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
                 ${escapeHtml(ch.title)}
               </h3>
-              <!-- ที่ว่างสำหรับแถบความก้าวหน้า (ใส่ในอนาคต) -->
               <div data-chapter-progress-slot="${escapeHtml(ch.chapterKey)}" class="pt-1"></div>
             </div>
 
@@ -877,9 +850,6 @@ function renderCourseView(viewContainer, courseKey) {
   });
 }
 
-/**
- * 3. หน้าบท (#/course/:courseKey/chapter/:chapterIndex/:tab)
- */
 function renderChapterView(viewContainer, params) {
   const { courseKey, chapterIndex, tab } = params;
   const chapters = getChapters(courseKey);
@@ -903,22 +873,22 @@ function renderChapterView(viewContainer, params) {
     return;
   }
 
-  store.set("lastVisited", {
-    courseKey,
-    chapterKey: chapter.chapterKey,
-    chapterIndex,
-    tab,
-    at: Date.now()
-  });
-
   const chapterMaterials = getMaterials(courseKey, chapter.chapterKey);
   const chapterFlashcards = getFlashcards(chapter.chapterKey);
   const chapterQuizzes = getQuizzes(chapter.chapterKey);
 
-  // หากแท็บที่ร้องขอไม่มีข้อมูลสำหรับ Flashcard หรือ Quiz ให้สลับไปแท็บสื่อการเรียนอัตโนมัติ
   let activeTab = tab;
   if (tab === "flashcards" && chapterFlashcards.length === 0) activeTab = "materials";
   if (tab === "quiz" && chapterQuizzes.length === 0) activeTab = "materials";
+
+  // บันทึก lastVisited ลง store เมื่อเข้าหน้าบทนี้
+  store.set("lastVisited", {
+    courseKey,
+    chapterKey: chapter.chapterKey,
+    chapterIndex,
+    tab: activeTab,
+    at: Date.now()
+  });
 
   const tabDefinitions = [
     {
@@ -996,19 +966,7 @@ function renderChapterView(viewContainer, params) {
       `;
     }
   } else if (activeTab === "flashcards") {
-    tabContentHtml = `
-      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
-        <p class="text-sm text-slate-600 dark:text-slate-400">พร้อมใช้งาน ${chapterFlashcards.length} การ์ดในบทนี้:</p>
-        <ul class="space-y-2">
-          ${chapterFlashcards.map((c, i) => `
-            <li class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-              <p class="font-bold text-sm text-slate-900 dark:text-slate-100">${i + 1}. ${escapeHtml(c.front)}</p>
-              <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">${escapeHtml(c.back)}</p>
-            </li>
-          `).join("")}
-        </ul>
-      </div>
-    `;
+    tabContentHtml = `<div id="flashcardMountHost"></div>`;
   } else if (activeTab === "quiz") {
     tabContentHtml = `
       <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
@@ -1048,12 +1006,18 @@ function renderChapterView(viewContainer, params) {
   if (activeTab === "materials" && chapterMaterials.length > 0) {
     const gridEl = document.getElementById("chapterMaterialsGrid");
     bindFileCardPreviewEvents(gridEl, chapterMaterials);
+  } else if (activeTab === "flashcards" && window.flashcardController) {
+    const hostEl = document.getElementById("flashcardMountHost");
+    window.flashcardController.mount(hostEl, {
+      courseKey,
+      chapterIndex,
+      chapter,
+      cards: chapterFlashcards,
+      theme
+    });
   }
 }
 
-/**
- * 4. หน้าค้นหา (#/search?q=) — ค้นหาฝั่ง Client จัดกลุ่มตามวิชา + ไฮไลต์
- */
 function renderSearchView(viewContainer, queryObj) {
   const initialQuery = String(queryObj?.q || "");
 
@@ -1105,7 +1069,6 @@ function renderSearchView(viewContainer, queryObj) {
       return;
     }
 
-    // จัดกลุ่มตามรายวิชา
     const groupedByCourse = new Map();
     matches.forEach((m) => {
       const cKey = m.course_folder || m.subject || "other";
@@ -1183,6 +1146,10 @@ function renderSearchView(viewContainer, queryObj) {
 }
 
 function renderCurrentRouteView() {
+  if (window.flashcardController && typeof window.flashcardController.unmount === "function") {
+    window.flashcardController.unmount();
+  }
+
   const viewContainer = document.getElementById("routerView");
   const footerContainer = document.getElementById("appFooterSlot");
   if (!viewContainer) return;
