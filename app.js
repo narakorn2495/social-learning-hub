@@ -107,88 +107,90 @@ function writeBundleCache(data) {
 
 async function fetchBundleFromServer() {
   if (inflightBundlePromise) {
+      return inflightBundlePromise;
+    }
+  
+    inflightBundlePromise = (async () => {
+      try {
+        const separator = GAS_WEB_APP_URL.includes("?") ? "&" : "?";
+        const bustUrl = `${GAS_WEB_APP_URL}${separator}_t=${Date.now()}`;
+        const res = await fetch(bustUrl, {
+          method: "GET",
+          cache: "no-store"
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (!json || json.ok === false) {
+          throw new Error(json?.message || "รูปแบบข้อมูลไม่ถูกต้อง");
+        }
+        return json;
+      } finally {
+        inflightBundlePromise = null;
+      }
+    })();
+  
     return inflightBundlePromise;
   }
-
-  inflightBundlePromise = (async () => {
-    try {
-      const res = await fetch(GAS_WEB_APP_URL, { method: "GET" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      if (!json || json.ok === false) {
-        throw new Error(json?.message || "รูปแบบข้อมูลไม่ถูกต้อง");
-      }
-      return json;
-    } finally {
-      inflightBundlePromise = null;
-    }
-  })();
-
-  return inflightBundlePromise;
-}
-
-async function loadBundle(onRender, options = {}) {
-  const { forceRefresh = false } = options;
-  const cached = readBundleCache();
-
-  if (cached && !forceRefresh) {
-    currentBundle = cached.data;
-    isBundleLoaded = true;
-    if (typeof onRender === "function") {
-      onRender(currentBundle, { source: "cache", savedAt: cached.savedAt });
-    }
-
-    const isStale = (Date.now() - cached.savedAt) > BUNDLE_TTL_MS;
-    if (!isStale) {
-      return currentBundle;
-    }
-
-    fetchBundleFromServer()
-      .then((freshData) => {
-        writeBundleCache(freshData);
-        const oldVer = String(cached.data.version || "");
-        const newVer = String(freshData.version || "");
-        if (oldVer !== newVer) {
-          window.dispatchEvent(new CustomEvent("bundle:updated", {
-            detail: { oldVersion: oldVer, newVersion: newVer, data: freshData }
-          }));
-        }
-      })
-      .catch((err) => {
-        console.warn("Revalidate เบื้องหลังไม่สำเร็จ:", err);
-        window.dispatchEvent(new CustomEvent("bundle:offline", {
-          detail: { error: err.message, data: cached.data }
-        }));
-      });
-
-    return currentBundle;
-  }
-
-  try {
-    const freshData = await fetchBundleFromServer();
-    writeBundleCache(freshData);
-    currentBundle = freshData;
-    isBundleLoaded = true;
-    if (typeof onRender === "function") {
-      onRender(currentBundle, { source: "network", savedAt: Date.now() });
-    }
-    return currentBundle;
-  } catch (err) {
-    if (cached && cached.data) {
+  
+  async function loadBundle(onRender, options = {}) {
+    const { forceRefresh = false } = options;
+    const cached = readBundleCache();
+  
+    if (cached && !forceRefresh) {
       currentBundle = cached.data;
       isBundleLoaded = true;
       if (typeof onRender === "function") {
-        onRender(currentBundle, { source: "cache-fallback", savedAt: cached.savedAt });
+        onRender(currentBundle, { source: "cache", savedAt: cached.savedAt });
       }
-      window.dispatchEvent(new CustomEvent("bundle:offline", {
-        detail: { error: err.message, data: cached.data }
-      }));
+  
+      // ตรวจสอบข้อมูลใหม่จากชีตเบื้องหลัง และอัปเดตหน้าเว็บทันทีเมื่อโครงสร้าง/เนื้อหาเปลี่ยน
+      fetchBundleFromServer()
+        .then((freshData) => {
+          const prevSerialized = JSON.stringify(cached.data);
+          const nextSerialized = JSON.stringify(freshData);
+          writeBundleCache(freshData);
+          if (prevSerialized !== nextSerialized) {
+            currentBundle = freshData;
+            if (typeof onRender === "function") {
+              onRender(currentBundle, { source: "network-fresh", savedAt: Date.now() });
+            }
+            window.dispatchEvent(new CustomEvent("bundle:updated", {
+              detail: { data: freshData }
+            }));
+          }
+        })
+        .catch((err) => {
+          console.warn("Revalidate เบื้องหลังไม่สำเร็จ:", err);
+        });
+  
       return currentBundle;
     }
-    throw err;
+  
+    // กรณี forceRefresh = true (กดปุ่มรีเฟรช) ให้ดึงข้อมูลสดจากเซิร์ฟเวอร์และอัปเดตหน้าเว็บทันที
+    try {
+      const freshData = await fetchBundleFromServer();
+      writeBundleCache(freshData);
+      currentBundle = freshData;
+      isBundleLoaded = true;
+      if (typeof onRender === "function") {
+        onRender(currentBundle, { source: "network", savedAt: Date.now() });
+      }
+      return currentBundle;
+    } catch (err) {
+      if (cached && cached.data) {
+        currentBundle = cached.data;
+        isBundleLoaded = true;
+        if (typeof onRender === "function") {
+          onRender(currentBundle, { source: "cache-fallback", savedAt: cached.savedAt });
+        }
+        window.dispatchEvent(new CustomEvent("bundle:offline", {
+          detail: { error: err.message, data: cached.data }
+        }));
+        return currentBundle;
+      }
+      throw err;
+    }
   }
-}
-
 async function postToGas(payload) {
   const res = await fetch(GAS_WEB_APP_URL, {
     method: "POST",
@@ -1301,13 +1303,20 @@ document.addEventListener("DOMContentLoaded", async () => {
   const btnRefresh = document.getElementById("btnRefresh");
   if (btnRefresh) {
     btnRefresh.addEventListener("click", async () => {
+      const originalText = btnRefresh.textContent;
+      btnRefresh.disabled = true;
+      btnRefresh.textContent = "กำลังโหลด...";
       try {
         await loadBundle((fresh) => {
           currentBundle = fresh;
           executeRouteRender();
         }, { forceRefresh: true });
+        toastManager.show({ message: "อัปเดตข้อมูลล่าสุดแล้ว", durationMs: 2500 });
       } catch (err) {
         toastManager.show({ message: "กำลังใช้ข้อมูลที่บันทึกไว้", durationMs: 4000 });
+      } finally {
+        btnRefresh.disabled = false;
+        btnRefresh.textContent = originalText || "รีเฟรช";
       }
     });
   }
