@@ -1,0 +1,168 @@
+/**
+ * คอมโพเนนต์พื้นฐานระดับ UI Primitives (คืน HTML string หรือจัดการ DOM Element)
+ * รองรับ Dark Mode, ปุ่มแตะ >= 44px และเคารพ prefers-reduced-motion
+ */
+
+/**
+ * Skeleton สำหรับการ์ดรายวิชา / บทเรียน / รายการสื่อ (ใช้แทน spinner ตอนโหลดครั้งแรก)
+ */
+function renderSkeletonCards(count = 4) {
+  const items = Array.from({ length: count }, () => `
+    <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+      <div class="h-4 w-24 rounded-full bg-slate-200 dark:bg-slate-800"></div>
+      <div class="h-5 w-3/4 rounded-lg bg-slate-200 dark:bg-slate-800"></div>
+      <div class="h-4 w-1/2 rounded-lg bg-slate-200 dark:bg-slate-800"></div>
+      <div class="pt-2 flex gap-2">
+        <div class="h-11 flex-1 rounded-xl bg-slate-200 dark:bg-slate-800"></div>
+      </div>
+    </div>
+  `).join("");
+
+  return `
+    <div role="status" aria-label="กำลังโหลดข้อมูล" class="animate-pulse grid grid-cols-1 sm:grid-cols-2 gap-4">
+      ${items}
+    </div>
+  `;
+}
+
+/**
+ * Empty State พร้อมข้อความและปุ่มนำทาง
+ */
+function renderEmptyState({
+  title = "ไม่พบข้อมูล",
+  description = "ยังไม่มีรายการในส่วนนี้",
+  actionLabel = "กลับหน้าแรก",
+  actionHref = "#/"
+}) {
+  return `
+    <div class="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-8 text-center space-y-4">
+      <div class="mx-auto w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 text-lg font-bold">
+        !
+      </div>
+      <div class="space-y-1 max-w-md mx-auto">
+        <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">${title}</h2>
+        <p class="text-base text-slate-600 dark:text-slate-400 leading-relaxed">${description}</p>
+      </div>
+      <div>
+        <a href="${actionHref}" class="inline-flex items-center justify-center min-h-11 px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-medium text-sm hover:opacity-90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+          ${actionLabel}
+        </a>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Breadcrumb บนทุกหน้า (รองรับปุ่มย้อนกลับและกดเปลี่ยนระดับ)
+ */
+function renderBreadcrumb(trail = []) {
+  if (!Array.isArray(trail) || trail.length === 0) return "";
+
+  const parts = trail.map((item, idx) => {
+    const isLast = idx === trail.length - 1;
+    const separator = idx > 0
+      ? `<span class="text-slate-400 dark:text-slate-600 select-none" aria-hidden="true">/</span>`
+      : "";
+
+    if (isLast || !item.href) {
+      return `${separator}<span class="font-medium text-slate-900 dark:text-slate-100 truncate max-w-[180px] sm:max-w-xs">${item.label}</span>`;
+    }
+
+    return `
+      ${separator}
+      <a href="${item.href}" class="inline-flex items-center min-h-11 px-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 underline-offset-4 hover:underline rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+        ${item.label}
+      </a>
+    `;
+  }).join("");
+
+  return `
+    <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1 text-sm mb-4">
+      ${parts}
+    </nav>
+  `;
+}
+
+/**
+ * Footer เล็กๆ แสดง "อัปเดตล่าสุด ..." จาก generatedAt
+ */
+function renderAppFooter(generatedAt) {
+  let formattedTime = "กำลังรอข้อมูล";
+  if (generatedAt) {
+    const d = new Date(generatedAt);
+    if (!Number.isNaN(d.getTime())) {
+      formattedTime = d.toLocaleString("th-TH", {
+        dateStyle: "medium",
+        timeStyle: "short"
+      });
+    } else {
+      formattedTime = String(generatedAt);
+    }
+  }
+
+  return `
+    <footer class="mt-10 pt-5 pb-24 lg:pb-8 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
+      <span>อัปเดตล่าสุด ${formattedTime}</span>
+      <span>คลังสื่อการเรียนรู้ • โหมดผู้เรียน (${typeof store !== "undefined" ? store.getUserId() : "guest"})</span>
+    </footer>
+  `;
+}
+
+/**
+ * ตัวจัดการ Toast แจ้งเตือนมุมจอ
+ * - ห้าม re-render ทับหน้าจอเองระหว่างที่ผู้ใช้กำลังอ่านหรือทำควิซ
+ * - ผู้ใช้กดรีเฟรชหรือกดปุ่มเองได้
+ */
+const toastManager = (() => {
+  let hideTimer = null;
+
+  function ensureContainer() {
+    let el = document.getElementById("toastContainer");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "toastContainer";
+      el.setAttribute("aria-live", "polite");
+      el.className = "fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md pointer-events-none";
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  function show({ message, actionLabel = "", onAction = null, durationMs = 6000 }) {
+    const container = ensureContainer();
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+
+    container.innerHTML = `
+      <div class="pointer-events-auto flex items-center justify-between gap-3 rounded-2xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-3 shadow-lg border border-slate-700 dark:border-slate-300">
+        <p class="text-sm font-medium leading-snug">${message}</p>
+        ${actionLabel ? `
+          <button id="toastActionBtn" type="button" class="shrink-0 min-h-11 px-3.5 rounded-xl bg-blue-600 dark:bg-blue-700 text-white text-xs sm:text-sm font-semibold hover:bg-blue-500 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+            ${actionLabel}
+          </button>
+        ` : ""}
+      </div>
+    `;
+
+    const btn = document.getElementById("toastActionBtn");
+    if (btn && typeof onAction === "function") {
+      btn.addEventListener("click", () => {
+        onAction();
+        hide();
+      });
+    }
+
+    if (durationMs > 0) {
+      hideTimer = setTimeout(hide, durationMs);
+    }
+  }
+
+  function hide() {
+    const container = document.getElementById("toastContainer");
+    if (container) container.innerHTML = "";
+  }
+
+  return { show, hide };
+})();
