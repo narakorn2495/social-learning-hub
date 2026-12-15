@@ -10,7 +10,6 @@
   const EN_INDEX_MAP = { "a": 0, "b": 1, "c": 2, "d": 3, "e": 4, "f": 5 };
 
   let mountEl = null;
-  let bypassLeaveGuardOnce = false;
 
   let quizSession = {
     courseKey: "",
@@ -27,6 +26,34 @@
     theme: null,
     onReviewMaterial: null
   };
+
+  function safeEscape(str) {
+    if (typeof global.escapeHtml === "function") {
+      return global.escapeHtml(str);
+    }
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeTheme(courseKey) {
+    if (quizSession.theme && typeof quizSession.theme === "object") {
+      return quizSession.theme;
+    }
+    if (typeof global.getCourseTheme === "function") {
+      return global.getCourseTheme(courseKey);
+    }
+    return {
+      accentBg: "bg-blue-600 hover:bg-blue-700 text-white",
+      accentText: "text-blue-700 dark:text-blue-300",
+      accentBorder: "border-blue-500/50",
+      accentSoftBg: "bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-200 border-blue-200 dark:border-blue-800",
+      ring: "ring-blue-500"
+    };
+  }
 
   function getQuestionType(q) {
     const rawType = String(q?.type || "").trim().toLowerCase();
@@ -122,22 +149,38 @@
     return Object.keys(quizSession.answersByIndex).length > 0;
   }
 
-  function saveQuizScoreToStore(score, total) {
-    if (!quizSession.chapterKey || typeof store === "undefined") return;
+  function readBestMap() {
     try {
-      const prev = store.get(`quizBest.${quizSession.chapterKey}`, null);
-      const prevBest = prev && typeof prev.score === "number" ? prev.score : 0;
-      const bestScore = Math.max(prevBest, score);
-      const now = Date.now();
+      if (typeof global.store !== "undefined" && typeof global.store.get === "function") {
+        const map = global.store.get("quizBest", {});
+        return map && typeof map === "object" ? map : {};
+      }
+    } catch {
+      // ข้าม
+    }
+    return {};
+  }
 
-      store.set(`quizBest.${quizSession.chapterKey}`, {
-        score: bestScore,
-        bestScore,
-        latestScore: score,
-        total,
-        at: now,
-        latestAt: now
-      });
+  function saveQuizScoreToStore(score, total) {
+    if (!quizSession.chapterKey) return;
+    try {
+      if (typeof global.store !== "undefined" && typeof global.store.set === "function") {
+        const allBest = { ...readBestMap() };
+        const prev = allBest[quizSession.chapterKey] || null;
+        const prevBest = prev && typeof prev.score === "number" ? prev.score : 0;
+        const bestScore = Math.max(prevBest, score);
+        const now = Date.now();
+
+        allBest[quizSession.chapterKey] = {
+          score: bestScore,
+          bestScore,
+          latestScore: score,
+          total,
+          at: now,
+          latestAt: now
+        };
+        global.store.set("quizBest", allBest);
+      }
     } catch (err) {
       console.warn("บันทึกคะแนน Quiz ลง store ไม่สำเร็จ:", err);
     }
@@ -247,10 +290,10 @@
                   ${isAnswered ? "disabled aria-disabled=\"true\"" : ""}
                   class="w-full min-h-12 px-4 py-3 rounded-2xl border-2 text-left flex items-center gap-3 transition focus-visible:outline-none focus-visible:ring-2 ${btnClass} ${isAnswered ? "cursor-default" : "cursor-pointer"}">
             <span class="shrink-0 w-8 h-8 rounded-xl border font-heading text-sm font-bold flex items-center justify-center ${badgeClass}">
-              ${escapeHtml(labelChar)}
+              ${safeEscape(labelChar)}
             </span>
             <span class="flex-1 text-base leading-snug break-words">
-              ${escapeHtml(choice.text)}
+              ${safeEscape(choice.text)}
             </span>
             ${iconHtml}
           </button>
@@ -270,7 +313,7 @@
           </div>
           ${explanation ? `
             <p class="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
-              <strong class="font-semibold">คำอธิบายเฉลย:</strong> ${escapeHtml(explanation)}
+              <strong class="font-semibold">คำอธิบายเฉลย:</strong> ${safeEscape(explanation)}
             </p>
           ` : `
             <p class="text-sm text-slate-600 dark:text-slate-400">
@@ -285,7 +328,7 @@
           <div class="space-y-1.5">
             <span class="text-xs font-semibold ${theme.accentText}">ปรนัย (เลือกคำตอบที่ถูกที่สุดเพียงข้อเดียว)</span>
             <h3 class="font-heading text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 leading-relaxed">
-              ${qIdx + 1}. ${escapeHtml(question.question || "")}
+              ${qIdx + 1}. ${safeEscape(question.question || "")}
             </h3>
           </div>
 
@@ -344,9 +387,8 @@
       }
     });
 
-    const storedBest = typeof store !== "undefined"
-      ? store.get(`quizBest.${quizSession.chapterKey}`, null)
-      : null;
+    const bestMap = readBestMap();
+    const storedBest = bestMap[quizSession.chapterKey] || null;
     const bestScore = storedBest && typeof storedBest.score === "number" ? storedBest.score : score;
 
     const wrongListHtml = wrongItems.length === 0
@@ -364,25 +406,25 @@
           ${wrongItems.map((item) => `
             <article class="rounded-2xl border border-rose-200 dark:border-rose-900/70 bg-white dark:bg-slate-900 p-4 space-y-2.5">
               <p class="font-heading text-base font-bold text-slate-900 dark:text-slate-100">
-                ข้อที่ ${item.qIndex + 1}. ${escapeHtml(item.question.question || "")}
+                ข้อที่ ${item.qIndex + 1}. ${safeEscape(item.question.question || "")}
               </p>
               <div class="text-sm space-y-1">
                 <p class="text-rose-700 dark:text-rose-300">
-                  <strong>คำตอบที่คุณเลือก:</strong> ${escapeHtml(item.selectedText)}
+                  <strong>คำตอบที่คุณเลือก:</strong> ${safeEscape(item.selectedText)}
                 </p>
                 <p class="text-emerald-700 dark:text-emerald-300">
-                  <strong>เฉลยข้อที่ถูก:</strong> ${escapeHtml(item.correctText)}
+                  <strong>เฉลยข้อที่ถูก:</strong> ${safeEscape(item.correctText)}
                 </p>
               </div>
               ${item.explanation ? `
                 <p class="text-sm text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 rounded-xl p-3 border border-slate-200 dark:border-slate-800 leading-relaxed">
-                  <strong>คำอธิบาย:</strong> ${escapeHtml(item.explanation)}
+                  <strong>คำอธิบาย:</strong> ${safeEscape(item.explanation)}
                 </p>
               ` : ""}
               ${item.materialRef ? `
                 <div class="pt-1">
                   <button type="button"
-                          data-review-material="${escapeHtml(item.materialRef)}"
+                          data-review-material="${safeEscape(item.materialRef)}"
                           class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold border ${theme.accentBorder} ${theme.accentText} hover:bg-slate-50 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
                     ทบทวนจากสื่อนี้ →
                   </button>
@@ -428,17 +470,20 @@
   }
 
   function render() {
-    if (!mountEl) return;
-    const theme = quizSession.theme || getCourseTheme(quizSession.courseKey);
+    const targetEl = mountEl || document.getElementById("quizMountHost");
+    if (!targetEl) return;
+    mountEl = targetEl;
+
+    const theme = safeTheme(quizSession.courseKey);
     const total = quizSession.activeQuestions.length;
 
     if (total === 0) {
-      mountEl.innerHTML = renderEmptyState({
-        title: "ยังไม่มีแบบทดสอบในบทนี้",
-        description: "สามารถเพิ่มคำถามได้ที่แท็บ quizzes ใน Google Sheet",
-        actionLabel: "กลับไปที่สื่อการเรียน",
-        actionHref: `#/course/${encodeURIComponent(quizSession.courseKey)}/chapter/${quizSession.chapterIndex}/materials`
-      });
+      mountEl.innerHTML = `
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-2">
+          <p class="font-heading text-base font-bold">ยังไม่มีแบบทดสอบในบทนี้</p>
+          <p class="text-sm text-slate-500">สามารถเพิ่มคำถามได้ที่แท็บ quizzes ใน Google Sheet</p>
+        </div>
+      `;
       return;
     }
 
@@ -549,7 +594,6 @@
     mountEl = containerEl;
     if (!mountEl) return;
 
-    bypassLeaveGuardOnce = false;
     quizSession = {
       courseKey,
       chapterIndex,
