@@ -15,6 +15,7 @@
       lastVisited: {
         courseKey: "",
         chapterKey: "",
+        chapterIndex: 0,
         tab: "materials",
         at: null
       },
@@ -107,17 +108,11 @@
   }
 
   const store = {
-    /**
-     * อ่านค่าตาม path เช่น "flashcards.card_01" หรือ "quizBest"
-     */
     get(path, defaultValue = undefined) {
       const data = readRawProgress();
       return getByPath(data, path, defaultValue);
     },
 
-    /**
-     * บันทึกค่าตาม path และแจ้งผู้ติดตาม (subscribe)
-     */
     set(path, value) {
       const prevData = readRawProgress();
       const nextData = setByPath(prevData, path, value);
@@ -126,19 +121,12 @@
       return cloneValue(value);
     },
 
-    /**
-     * สมัครรับแจ้งเตือนเมื่อข้อมูลใน store เปลี่ยนแปลง
-     * คืนค่าฟังก์ชันสำหรับยกเลิกการติดตาม (unsubscribe)
-     */
     subscribe(fn) {
       if (typeof fn !== "function") return () => {};
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
 
-    /**
-     * เตรียมไว้สำหรับเปลี่ยน userId เมื่อมีระบบล็อกอินในอนาคต
-     */
     setUserId(nextUserId) {
       currentUserId = String(nextUserId || "guest").trim() || "guest";
       notifySubscribers({ path: "*", userId: currentUserId, switchedUser: true });
