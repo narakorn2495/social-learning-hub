@@ -6,6 +6,8 @@
  */
 (function initQuizModule(global) {
   const CHOICE_LABELS = ["ก", "ข", "ค", "ง", "จ", "ฉ"];
+  const THAI_INDEX_MAP = { "ก": 0, "ข": 1, "ค": 2, "ง": 3, "จ": 4, "ฉ": 5 };
+  const EN_INDEX_MAP = { "a": 0, "b": 1, "c": 2, "d": 3, "e": 4, "f": 5 };
 
   let mountEl = null;
   let bypassLeaveGuardOnce = false;
@@ -17,8 +19,8 @@
     chapterTitle: "",
     allQuestions: [],
     activeQuestions: [],
-    preparedChoicesByIndex: [], // เก็บตัวเลือกที่อาจถูกสุ่มพร้อม flag isCorrect ต่อข้อ
-    answersByIndex: {},         // { [qIdx]: { selectedChoiceIdx, isCorrect } }
+    preparedChoicesByIndex: [],
+    answersByIndex: {},
     currentIndex: 0,
     isFinished: false,
     shuffleChoices: false,
@@ -54,6 +56,39 @@
     ).trim();
   }
 
+  function resolveCorrectIndex(question, choiceCount) {
+    const maxIdx = Math.max(0, choiceCount - 1);
+
+    if (Number.isInteger(question?.answerIndex) && question.answerIndex >= 0 && question.answerIndex <= maxIdx) {
+      return question.answerIndex;
+    }
+
+    const raw = question?.correct_index;
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+      const idx = Math.trunc(raw) - 1;
+      if (idx >= 0 && idx <= maxIdx) return idx;
+    }
+
+    const str = String(raw ?? "").trim().toLowerCase();
+    if (str !== "") {
+      if (Object.prototype.hasOwnProperty.call(THAI_INDEX_MAP, str)) {
+        const idx = THAI_INDEX_MAP[str];
+        if (idx <= maxIdx) return idx;
+      }
+      if (Object.prototype.hasOwnProperty.call(EN_INDEX_MAP, str)) {
+        const idx = EN_INDEX_MAP[str];
+        if (idx <= maxIdx) return idx;
+      }
+      const num = Number(str);
+      if (Number.isFinite(num) && num >= 1) {
+        const idx = Math.trunc(num) - 1;
+        if (idx >= 0 && idx <= maxIdx) return idx;
+      }
+    }
+
+    return 0;
+  }
+
   function shuffleArray(items) {
     const copy = [...items];
     for (let i = copy.length - 1; i > 0; i--) {
@@ -63,14 +98,9 @@
     return copy;
   }
 
-  /**
-   * เตรียมรายการตัวเลือกสำหรับแต่ละข้อ (รองรับการสลับลำดับแบบสุ่มโดยยังคงรู้คำตอบที่ถูก)
-   */
   function buildPreparedChoices(question, shuffleEnabled) {
     const rawChoices = Array.isArray(question?.choices) ? question.choices : [];
-    const correctIdx = Number.isInteger(question?.answerIndex)
-      ? question.answerIndex
-      : Math.max(0, (Number(question?.correct_index) || 1) - 1);
+    const correctIdx = resolveCorrectIndex(question, rawChoices.length);
 
     const mapped = rawChoices.map((text, origIdx) => ({
       text: String(text ?? ""),
@@ -92,42 +122,25 @@
     return Object.keys(quizSession.answersByIndex).length > 0;
   }
 
-  /**
-   * ถามยืนยันก่อนออกกลางคันหากผู้ใช้เริ่มตอบข้อสอบไปแล้วแต่ยังไม่จบรอบ
-   */
-  function confirmLeaveIfInProgress(onProceed) {
-    if (!hasInProgressAttempt() || bypassLeaveGuardOnce) {
-      bypassLeaveGuardOnce = false;
-      onProceed();
-      return;
-    }
-
-    const ok = global.confirm("คุณกำลังทำแบบทดสอบค้างอยู่ หากออกตอนนี้คำตอบในรอบนี้จะหายไป ยืนยันที่จะออกหรือไม่?");
-    if (ok) {
-      bypassLeaveGuardOnce = true;
-      onProceed();
-    }
-  }
-
-  /**
-   * บันทึกคะแนนสูงสุดและคะแนนล่าสุดต่อบทลง store.quizBest
-   * คงฟิลด์ { score, total, at } เดิม และเพิ่ม bestScore / latestScore / latestAt เพื่อรองรับการแสดงผล
-   */
   function saveQuizScoreToStore(score, total) {
     if (!quizSession.chapterKey || typeof store === "undefined") return;
-    const prev = store.get(`quizBest.${quizSession.chapterKey}`, null);
-    const prevBest = prev && typeof prev.score === "number" ? prev.score : 0;
-    const bestScore = Math.max(prevBest, score);
-    const now = Date.now();
+    try {
+      const prev = store.get(`quizBest.${quizSession.chapterKey}`, null);
+      const prevBest = prev && typeof prev.score === "number" ? prev.score : 0;
+      const bestScore = Math.max(prevBest, score);
+      const now = Date.now();
 
-    store.set(`quizBest.${quizSession.chapterKey}`, {
-      score: bestScore,
-      bestScore,
-      latestScore: score,
-      total,
-      at: now,
-      latestAt: now
-    });
+      store.set(`quizBest.${quizSession.chapterKey}`, {
+        score: bestScore,
+        bestScore,
+        latestScore: score,
+        total,
+        at: now,
+        latestAt: now
+      });
+    } catch (err) {
+      console.warn("บันทึกคะแนน Quiz ลง store ไม่สำเร็จ:", err);
+    }
   }
 
   function finishQuizAndSave() {
@@ -138,14 +151,13 @@
         correctCount += 1;
       }
     }
-    quizSession.isFinished = true;
     saveQuizScoreToStore(correctCount, total);
+    quizSession.isFinished = true;
     render();
   }
 
   function handleSelectChoice(choiceIdx) {
     const qIdx = quizSession.currentIndex;
-    // ตอบแล้วล็อกคำตอบทันที ห้ามเปลี่ยนคำตอบในข้อเดิม
     if (quizSession.answersByIndex[qIdx]) return;
 
     const choices = quizSession.preparedChoicesByIndex[qIdx] || [];
@@ -162,6 +174,8 @@
 
   function handleNextQuestion() {
     const total = quizSession.activeQuestions.length;
+    if (total === 0) return;
+
     if (quizSession.currentIndex + 1 < total) {
       quizSession.currentIndex += 1;
       render();
@@ -196,9 +210,6 @@
     render();
   }
 
-  /**
-   * Registry ของตัวแสดงผลข้อสอบตามชนิด (MCQ ใช้จริงตอนนี้ / TF เตรียมโครงไว้ให้เพิ่มได้ง่าย)
-   */
   const questionRenderers = {
     mcq: function renderMcqQuestion(question, qIdx, theme) {
       const choices = quizSession.preparedChoicesByIndex[qIdx] || [];
@@ -218,12 +229,10 @@
 
         if (isAnswered) {
           if (isCorrectChoice) {
-            // ไฮไลต์ข้อที่ถูกเสมอด้วยสีเขียว + ไอคอนติ๊ก
             btnClass = "border-emerald-600 dark:border-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-950 dark:text-emerald-100 ring-2 ring-emerald-500/40";
             badgeClass = "bg-emerald-600 text-white border-emerald-600";
             iconHtml = `<span aria-label="คำตอบที่ถูกต้อง" class="ml-auto shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-600 text-white text-sm font-bold">✓</span>`;
           } else if (isSelected) {
-            // ข้อที่ผู้ใช้เลือกผิด ใช้สีแดง + ไอคอนกากบาท (ไม่ใช้สีอย่างเดียว)
             btnClass = "border-rose-600 dark:border-rose-400 bg-rose-50 dark:bg-rose-950/60 text-rose-950 dark:text-rose-100 ring-2 ring-rose-500/40";
             badgeClass = "bg-rose-600 text-white border-rose-600";
             iconHtml = `<span aria-label="คำตอบที่เลือกผิด" class="ml-auto shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full bg-rose-600 text-white text-sm font-bold">✕</span>`;
@@ -301,9 +310,8 @@
       `;
     },
 
-    // โครงสำหรับคำถามแบบถูก/ผิด (TF) ในอนาคต — เพิ่ม logic การเรนเดอร์ที่นี่ได้โดยไม่รื้อโครงสร้างหลัก
+    // โครงสำหรับคำถามแบบถูก/ผิด (TF) ในอนาคต
     tf: function renderTrueFalseQuestion(question, qIdx, theme) {
-      // TODO (Future): เพิ่มตัวเลือก "ถูก" / "ผิด" และตรวจคำตอบ true/false เมื่อเปิดใช้งานคอลัมน์ type = tf ในชีต quizzes
       return questionRenderers.mcq(question, qIdx, theme);
     }
   };
@@ -480,7 +488,6 @@
       shuffleToggle.addEventListener("change", () => {
         quizSession.shuffleChoices = Boolean(shuffleToggle.checked);
         prepareAllChoices();
-        // ล้างคำตอบของข้อปัจจุบันหากลำดับตัวเลือกเปลี่ยน เพื่อไม่ให้สับสน
         delete quizSession.answersByIndex[quizSession.currentIndex];
         render();
       });
@@ -575,7 +582,6 @@
   global.quizController = {
     mount,
     unmount,
-    hasInProgressAttempt,
-    confirmLeaveIfInProgress
+    hasInProgressAttempt
   };
 })(window);
