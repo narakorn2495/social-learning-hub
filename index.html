@@ -28,21 +28,32 @@
 
   <!-- ตัวกรองและช่องค้นหา -->
   <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
-    <section class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-      <input id="searchInput" type="text" placeholder="ค้นหาชื่อสื่อหรือหัวข้อ..." class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-      <select id="subjectFilter" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
-        <option value="all">ทุกวิชา</option>
-      </select>
-      <select id="gradeFilter" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
-        <option value="all">ทุกระดับชั้น</option>
-      </select>
-      <select id="categoryFilter" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
-        <option value="all">ทุกประเภทไฟล์</option>
-        <option value="pdf">เอกสาร PDF</option>
-        <option value="image">รูปภาพ / อินโฟกราฟิก</option>
-        <option value="video">วิดีโอ</option>
-      </select>
-    </section>
+    <section class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+    <input id="searchInput" type="text" placeholder="ค้นหาชื่อไฟล์หรือบทเรียน..." class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300" />
+    <select id="subjectFilter" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
+      <option value="all">ทุกวิชา</option>
+    </select>
+    <select id="gradeFilter" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
+      <option value="all">ทุกระดับชั้น</option>
+    </select>
+    <select id="chapterFilter" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
+      <option value="all">ทุกบทเรียน</option>
+    </select>
+    <select id="categoryFilter" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white">
+      <option value="all">ทุกประเภทไฟล์</option>
+      <option value="pdf">เอกสาร PDF</option>
+      <option value="image">รูปภาพ</option>
+      <option value="video">วิดีโอ</option>
+    </select>
+  </section>
+  
+  <div class="flex flex-wrap items-center justify-between text-xs text-slate-500 px-1">
+    <span id="resultCount">กำลังดึงข้อมูลจากระบบ...</span>
+    <span id="cacheStatus">พร้อมใช้งาน</span>
+  </div>
+  
+  <!-- แสดงผลแยกหมวดหมู่ตาม 'บทเรียน' -->
+  <section id="chaptersContainer" class="space-y-6"></section>
 
     <!-- สถานะแคชและจำนวนสื่อ -->
     <div class="flex flex-wrap items-center justify-between text-xs text-slate-500 px-1">
