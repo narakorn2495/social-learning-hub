@@ -79,7 +79,7 @@ function initTheme() {
 }
 
 // ==========================================
-// 2. Data Layer: Cache-First (Stale-While-Revalidate)
+// 2. Data Layer: Cache-First (Stale-While-Revalidate + No-Store Bust)
 // ==========================================
 function readBundleCache() {
   try {
@@ -107,90 +107,89 @@ function writeBundleCache(data) {
 
 async function fetchBundleFromServer() {
   if (inflightBundlePromise) {
-      return inflightBundlePromise;
-    }
-  
-    inflightBundlePromise = (async () => {
-      try {
-        const separator = GAS_WEB_APP_URL.includes("?") ? "&" : "?";
-        const bustUrl = `${GAS_WEB_APP_URL}${separator}_t=${Date.now()}`;
-        const res = await fetch(bustUrl, {
-          method: "GET",
-          cache: "no-store"
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        if (!json || json.ok === false) {
-          throw new Error(json?.message || "รูปแบบข้อมูลไม่ถูกต้อง");
-        }
-        return json;
-      } finally {
-        inflightBundlePromise = null;
-      }
-    })();
-  
     return inflightBundlePromise;
   }
-  
-  async function loadBundle(onRender, options = {}) {
-    const { forceRefresh = false } = options;
-    const cached = readBundleCache();
-  
-    if (cached && !forceRefresh) {
+
+  inflightBundlePromise = (async () => {
+    try {
+      const separator = GAS_WEB_APP_URL.includes("?") ? "&" : "?";
+      const bustUrl = `${GAS_WEB_APP_URL}${separator}_t=${Date.now()}`;
+      const res = await fetch(bustUrl, {
+        method: "GET",
+        cache: "no-store"
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (!json || json.ok === false) {
+        throw new Error(json?.message || "รูปแบบข้อมูลไม่ถูกต้อง");
+      }
+      return json;
+    } finally {
+      inflightBundlePromise = null;
+    }
+  })();
+
+  return inflightBundlePromise;
+}
+
+async function loadBundle(onRender, options = {}) {
+  const { forceRefresh = false } = options;
+  const cached = readBundleCache();
+
+  if (cached && !forceRefresh) {
+    currentBundle = cached.data;
+    isBundleLoaded = true;
+    if (typeof onRender === "function") {
+      onRender(currentBundle, { source: "cache", savedAt: cached.savedAt });
+    }
+
+    fetchBundleFromServer()
+      .then((freshData) => {
+        const prevSerialized = JSON.stringify(cached.data);
+        const nextSerialized = JSON.stringify(freshData);
+        writeBundleCache(freshData);
+        if (prevSerialized !== nextSerialized) {
+          currentBundle = freshData;
+          if (typeof onRender === "function") {
+            onRender(currentBundle, { source: "network-fresh", savedAt: Date.now() });
+          }
+          window.dispatchEvent(new CustomEvent("bundle:updated", {
+            detail: { data: freshData }
+          }));
+        }
+      })
+      .catch((err) => {
+        console.warn("Revalidate เบื้องหลังไม่สำเร็จ:", err);
+      });
+
+    return currentBundle;
+  }
+
+  try {
+    const freshData = await fetchBundleFromServer();
+    writeBundleCache(freshData);
+    currentBundle = freshData;
+    isBundleLoaded = true;
+    if (typeof onRender === "function") {
+      onRender(currentBundle, { source: "network", savedAt: Date.now() });
+    }
+    return currentBundle;
+  } catch (err) {
+    if (cached && cached.data) {
       currentBundle = cached.data;
       isBundleLoaded = true;
       if (typeof onRender === "function") {
-        onRender(currentBundle, { source: "cache", savedAt: cached.savedAt });
+        onRender(currentBundle, { source: "cache-fallback", savedAt: cached.savedAt });
       }
-  
-      // ตรวจสอบข้อมูลใหม่จากชีตเบื้องหลัง และอัปเดตหน้าเว็บทันทีเมื่อโครงสร้าง/เนื้อหาเปลี่ยน
-      fetchBundleFromServer()
-        .then((freshData) => {
-          const prevSerialized = JSON.stringify(cached.data);
-          const nextSerialized = JSON.stringify(freshData);
-          writeBundleCache(freshData);
-          if (prevSerialized !== nextSerialized) {
-            currentBundle = freshData;
-            if (typeof onRender === "function") {
-              onRender(currentBundle, { source: "network-fresh", savedAt: Date.now() });
-            }
-            window.dispatchEvent(new CustomEvent("bundle:updated", {
-              detail: { data: freshData }
-            }));
-          }
-        })
-        .catch((err) => {
-          console.warn("Revalidate เบื้องหลังไม่สำเร็จ:", err);
-        });
-  
+      window.dispatchEvent(new CustomEvent("bundle:offline", {
+        detail: { error: err.message, data: cached.data }
+      }));
       return currentBundle;
     }
-  
-    // กรณี forceRefresh = true (กดปุ่มรีเฟรช) ให้ดึงข้อมูลสดจากเซิร์ฟเวอร์และอัปเดตหน้าเว็บทันที
-    try {
-      const freshData = await fetchBundleFromServer();
-      writeBundleCache(freshData);
-      currentBundle = freshData;
-      isBundleLoaded = true;
-      if (typeof onRender === "function") {
-        onRender(currentBundle, { source: "network", savedAt: Date.now() });
-      }
-      return currentBundle;
-    } catch (err) {
-      if (cached && cached.data) {
-        currentBundle = cached.data;
-        isBundleLoaded = true;
-        if (typeof onRender === "function") {
-          onRender(currentBundle, { source: "cache-fallback", savedAt: cached.savedAt });
-        }
-        window.dispatchEvent(new CustomEvent("bundle:offline", {
-          detail: { error: err.message, data: cached.data }
-        }));
-        return currentBundle;
-      }
-      throw err;
-    }
+    throw err;
   }
+}
+
 async function postToGas(payload) {
   const res = await fetch(GAS_WEB_APP_URL, {
     method: "POST",
@@ -460,7 +459,7 @@ function bindFileCardPreviewEvents(containerEl, materialsList) {
 }
 
 // ==========================================
-// 5. Sidebar, Bottom Nav & 3 Main Views
+// 5. Sidebar, Bottom Nav & Main Views
 // ==========================================
 function renderDesktopSidebar(activeRoute) {
   const sidebarEl = document.getElementById("desktopSidebar");
@@ -1320,3 +1319,14 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     });
   }
+
+  try {
+    await loadBundle((bundle) => {
+      currentBundle = bundle;
+      executeRouteRender();
+    }, { forceRefresh: false });
+  } catch (err) {
+    console.error("โหลดข้อมูลเริ่มต้นไม่สำเร็จ:", err);
+    executeRouteRender();
+  }
+});
