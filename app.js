@@ -1320,14 +1320,3 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     });
   }
-
-  try {
-    await loadBundle((bundle) => {
-      currentBundle = bundle;
-      executeRouteRender();
-    }, { forceRefresh: false });
-  } catch (err) {
-    console.error("โหลดข้อมูลเริ่มต้นไม่สำเร็จ:", err);
-    executeRouteRender();
-  }
-});
