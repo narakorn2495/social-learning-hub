@@ -9,6 +9,7 @@ const APP_CONFIG = {
   themeStorageKey: "socialhub:v1:theme",
   bundleCacheKey: "socialhub:v1:bundle",
   bundleTtlMs: 30 * 60 * 1000, // 30 นาที
+  searchDebounceMs: 200,
   gasWebAppUrl: "https://script.google.com/macros/s/AKfycbxikPSxFQLDFLEYYp2lOA41CGheNEv5iGTYIosUDJVY81tKzBAVf26px9CnlsBtMcUJ/exec"
 };
 
