@@ -1,6 +1,6 @@
 /**
  * Data Layer (loadBundle + Cache-First + Grouping Helpers)
- * และ App Shell Orchestrator (3 หน้าหลัก, ค้นหาแบบ Substring + Debounce, การ์ดสื่อ, Preview, Flashcard)
+ * และ App Shell Orchestrator (3 หน้าหลัก, ค้นหาแบบ Substring + Debounce, การ์ดสื่อ, Preview, Flashcard, Quiz)
  */
 const GAS_WEB_APP_URL = (typeof APP_CONFIG !== "undefined" && APP_CONFIG.gasWebAppUrl)
   || "https://script.google.com/macros/s/AKfycbxikPSxFQLDFLEYYp2lOA41CGheNEv5iGTYIosUDJVY81tKzBAVf26px9CnlsBtMcUJ/exec";
@@ -358,6 +358,27 @@ function getFileTypeLabel(fileType = "") {
   return fileType || "ไฟล์";
 }
 
+function markMaterialViewedAndOpen(file, containerEl = null) {
+  if (!file) return;
+  const matKey = String(file.id || file.drive_id || file.title);
+
+  const viewedMap = store.get("viewedMaterials", {}) || {};
+  viewedMap[matKey] = Date.now();
+  store.set("viewedMaterials", viewedMap);
+
+  if (containerEl) {
+    const badge = containerEl.querySelector(`[data-viewed-badge="${CSS.escape(matKey)}"]`);
+    if (badge) {
+      badge.classList.remove("hidden");
+      badge.classList.add("inline-flex");
+    }
+  }
+
+  if (window.mediaPreview && typeof window.mediaPreview.open === "function") {
+    window.mediaPreview.open(file);
+  }
+}
+
 function renderFileCard(file, options = {}) {
   const { highlightQuery = "", courseKey = "" } = options;
   const theme = getCourseTheme(courseKey || file.course_folder);
@@ -431,20 +452,7 @@ function bindFileCardPreviewEvents(containerEl, materialsList) {
       const matKey = btn.getAttribute("data-preview-trigger");
       const file = byKey.get(matKey);
       if (!file) return;
-
-      const viewedMap = store.get("viewedMaterials", {}) || {};
-      viewedMap[matKey] = Date.now();
-      store.set("viewedMaterials", viewedMap);
-
-      const badge = containerEl.querySelector(`[data-viewed-badge="${CSS.escape(matKey)}"]`);
-      if (badge) {
-        badge.classList.remove("hidden");
-        badge.classList.add("inline-flex");
-      }
-
-      if (window.mediaPreview && typeof window.mediaPreview.open === "function") {
-        window.mediaPreview.open(file);
-      }
+      markMaterialViewedAndOpen(file, containerEl);
     });
   });
 }
@@ -644,6 +652,7 @@ function renderCourseView(viewContainer, courseKey) {
   const allCourseMaterials = getMaterials(courseKey, "all");
   const theme = getCourseTheme(courseKey);
   const courseTitle = chapters[0]?.subject || allCourseMaterials[0]?.subject || courseKey;
+  const quizBestMap = store.get("quizBest", {}) || {};
 
   if (!allCourseMaterials.length && !chapters.length) {
     viewContainer.innerHTML = `
@@ -789,35 +798,55 @@ function renderCourseView(viewContainer, courseKey) {
 
     dynEl.innerHTML = `
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        ${chapters.map((ch, idx) => `
-          <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col justify-between gap-4">
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between gap-2 text-xs font-semibold ${theme.accentText}">
-                <span>บทที่ ${idx + 1}</span>
-                <span>${ch.materialCount} สื่อ</span>
-              </div>
-              <h3 class="font-heading text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-                ${escapeHtml(ch.title)}
-              </h3>
-              <div data-chapter-progress-slot="${escapeHtml(ch.chapterKey)}" class="pt-1"></div>
-            </div>
+        ${chapters.map((ch, idx) => {
+          const qBest = quizBestMap[ch.chapterKey];
+          const displayQuizScore = qBest
+            ? (typeof qBest.latestScore === "number" ? `${qBest.latestScore}/${qBest.total}` : `${qBest.score}/${qBest.total}`)
+            : null;
+          const bestQuizScore = qBest && typeof qBest.score === "number" ? `${qBest.score}/${qBest.total}` : null;
 
-            <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/materials"
-                 class="flex-1 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-semibold ${theme.accentBg} transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
-                เข้าสู่บทเรียน
-              </a>
-              <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/flashcards"
-                 class="inline-flex items-center justify-center min-h-11 px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-                การ์ด
-              </a>
-              <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/quiz"
-                 class="inline-flex items-center justify-center min-h-11 px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-                ควิซ
-              </a>
-            </div>
-          </article>
-        `).join("")}
+          return `
+            <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col justify-between gap-4">
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2 text-xs font-semibold ${theme.accentText}">
+                  <span>บทที่ ${idx + 1}</span>
+                  <span>${ch.materialCount} สื่อ</span>
+                </div>
+                <h3 class="font-heading text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+                  ${escapeHtml(ch.title)}
+                </h3>
+
+                ${displayQuizScore ? `
+                  <div class="pt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-semibold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800">
+                      ทดสอบล่าสุด ${escapeHtml(displayQuizScore)}
+                    </span>
+                    ${bestQuizScore && bestQuizScore !== displayQuizScore ? `
+                      <span class="text-slate-500 dark:text-slate-400">(สูงสุด ${escapeHtml(bestQuizScore)})</span>
+                    ` : ""}
+                  </div>
+                ` : ""}
+
+                <div data-chapter-progress-slot="${escapeHtml(ch.chapterKey)}" class="pt-1"></div>
+              </div>
+
+              <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/materials"
+                   class="flex-1 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-semibold ${theme.accentBg} transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+                  เข้าสู่บทเรียน
+                </a>
+                <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/flashcards"
+                   class="inline-flex items-center justify-center min-h-11 px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                  การ์ด
+                </a>
+                <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/quiz"
+                   class="inline-flex items-center justify-center min-h-11 px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                  ควิซ
+                </a>
+              </div>
+            </article>
+          `;
+        }).join("")}
       </div>
     `;
   }
@@ -881,7 +910,6 @@ function renderChapterView(viewContainer, params) {
   if (tab === "flashcards" && chapterFlashcards.length === 0) activeTab = "materials";
   if (tab === "quiz" && chapterQuizzes.length === 0) activeTab = "materials";
 
-  // บันทึก lastVisited ลง store เมื่อเข้าหน้าบทนี้
   store.set("lastVisited", {
     courseKey,
     chapterKey: chapter.chapterKey,
@@ -968,19 +996,7 @@ function renderChapterView(viewContainer, params) {
   } else if (activeTab === "flashcards") {
     tabContentHtml = `<div id="flashcardMountHost"></div>`;
   } else if (activeTab === "quiz") {
-    tabContentHtml = `
-      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-        <p class="text-sm text-slate-600 dark:text-slate-400">แบบทดสอบบทนี้มีทั้งหมด ${chapterQuizzes.length} ข้อ</p>
-        ${chapterQuizzes.map((q, idx) => `
-          <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-            <p class="font-bold text-sm text-slate-900 dark:text-slate-100">${idx + 1}. ${escapeHtml(q.question)}</p>
-            <ul class="text-sm text-slate-700 dark:text-slate-300 space-y-1 pl-4 list-disc">
-              ${(q.choices || []).map((ch) => `<li>${escapeHtml(ch)}</li>`).join("")}
-            </ul>
-          </div>
-        `).join("")}
-      </div>
-    `;
+    tabContentHtml = `<div id="quizMountHost"></div>`;
   }
 
   viewContainer.innerHTML = `
@@ -1014,6 +1030,25 @@ function renderChapterView(viewContainer, params) {
       chapter,
       cards: chapterFlashcards,
       theme
+    });
+  } else if (activeTab === "quiz" && window.quizController) {
+    const hostEl = document.getElementById("quizMountHost");
+    window.quizController.mount(hostEl, {
+      courseKey,
+      chapterIndex,
+      chapter,
+      questions: chapterQuizzes,
+      theme,
+      onReviewMaterial: (materialRef) => {
+        const found = chapterMaterials.find(
+          (m) => String(m.id || "").trim() === materialRef || String(m.drive_id || "").trim() === materialRef
+        ) || chapterMaterials[0];
+        if (found) {
+          markMaterialViewedAndOpen(found);
+        } else {
+          router.navigate(`/course/${encodeURIComponent(courseKey)}/chapter/${chapterIndex}/materials`);
+        }
+      }
     });
   }
 }
@@ -1145,9 +1180,12 @@ function renderSearchView(viewContainer, queryObj) {
   }
 }
 
-function renderCurrentRouteView() {
+function executeRouteRender() {
   if (window.flashcardController && typeof window.flashcardController.unmount === "function") {
     window.flashcardController.unmount();
+  }
+  if (window.quizController && typeof window.quizController.unmount === "function") {
+    window.quizController.unmount();
   }
 
   const viewContainer = document.getElementById("routerView");
@@ -1198,6 +1236,30 @@ function renderCurrentRouteView() {
   `;
 }
 
+let lastAcceptedHash = window.location.hash || "#/";
+let isRevertingHash = false;
+
+function handleRouterChange() {
+  if (isRevertingHash) {
+    isRevertingHash = false;
+    return;
+  }
+
+  const nextHash = window.location.hash || "#/";
+  if (window.quizController && typeof window.quizController.hasInProgressAttempt === "function" && window.quizController.hasInProgressAttempt()) {
+    const prevHash = lastAcceptedHash;
+    const ok = window.confirm("คุณกำลังทำแบบทดสอบค้างอยู่ หากออกตอนนี้คำตอบในรอบนี้จะหายไป ยืนยันที่จะออกหรือไม่?");
+    if (!ok) {
+      isRevertingHash = true;
+      window.location.hash = prevHash;
+      return;
+    }
+  }
+
+  lastAcceptedHash = nextHash;
+  executeRouteRender();
+}
+
 // ==========================================
 // 6. Event Listeners (Bundle Update / Offline / Init)
 // ==========================================
@@ -1209,7 +1271,7 @@ window.addEventListener("bundle:updated", () => {
     onAction: async () => {
       await loadBundle((fresh) => {
         currentBundle = fresh;
-        renderCurrentRouteView();
+        executeRouteRender();
       }, { forceRefresh: true });
     }
   });
@@ -1222,11 +1284,18 @@ window.addEventListener("bundle:offline", () => {
   });
 });
 
+window.addEventListener("beforeunload", (e) => {
+  if (window.quizController && typeof window.quizController.hasInProgressAttempt === "function" && window.quizController.hasInProgressAttempt()) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
 document.addEventListener("DOMContentLoaded", async () => {
   initTheme();
 
   router.start(() => {
-    renderCurrentRouteView();
+    handleRouterChange();
   });
 
   const btnRefresh = document.getElementById("btnRefresh");
@@ -1235,7 +1304,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       try {
         await loadBundle((fresh) => {
           currentBundle = fresh;
-          renderCurrentRouteView();
+          executeRouteRender();
         }, { forceRefresh: true });
       } catch (err) {
         toastManager.show({ message: "กำลังใช้ข้อมูลที่บันทึกไว้", durationMs: 4000 });
@@ -1246,10 +1315,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   try {
     await loadBundle((bundle) => {
       currentBundle = bundle;
-      renderCurrentRouteView();
+      executeRouteRender();
     }, { forceRefresh: false });
   } catch (err) {
     console.error("โหลดข้อมูลเริ่มต้นไม่สำเร็จ:", err);
-    renderCurrentRouteView();
+    executeRouteRender();
   }
 });
