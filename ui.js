@@ -1,7 +1,54 @@
 /**
  * คอมโพเนนต์พื้นฐานระดับ UI Primitives (คืน HTML string หรือจัดการ DOM Element)
- * รองรับ Dark Mode, ปุ่มแตะ >= 44px และเคารพ prefers-reduced-motion
+ * รองรับ Dark Mode, ปุ่มแตะ >= 44px, การค้นหา/ไฮไลต์ภาษาไทย และเคารพ prefers-reduced-motion
  */
+
+/**
+ * Normalize ข้อความสำหรับค้นหาภาษาไทย (ไม่มีเว้นวรรคระหว่างคำ)
+ * แปลงเป็นตัวพิมพ์เล็กและรวมช่องว่างซ้ำเป็นช่องว่างเดียว
+ */
+function normalizeSearchText(str = "") {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Escape HTML เพื่อป้องกัน XSS เวลาแทรกข้อความลง DOM
+ */
+function escapeHtml(str = "") {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function escapeRegExp(str = "") {
+  return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * ไฮไลต์คำค้นหาแบบ Substring ในข้อความภาษาไทย โดยไม่พึ่งพาช่องว่างแบ่งคำ
+ */
+function highlightText(text = "", query = "") {
+  const safeText = escapeHtml(String(text || ""));
+  const normQuery = normalizeSearchText(query);
+  if (!normQuery) return safeText;
+
+  // ลองจับคู่แบบตรงตัวอักษรก่อน แล้วค่อยลองจับคู่คำย่อยที่คั่นด้วยช่องว่างถ้ามี
+  const tokens = [normQuery, ...normQuery.split(" ").filter((t) => t.length >= 2)];
+  const uniqueTokens = [...new Set(tokens)].sort((a, b) => b.length - a.length);
+  if (!uniqueTokens.length) return safeText;
+
+  const pattern = new RegExp(`(${uniqueTokens.map(escapeRegExp).join("|")})`, "gi");
+  return safeText.replace(
+    pattern,
+    `<mark class="rounded bg-amber-200 dark:bg-amber-400/30 text-slate-950 dark:text-amber-200 px-0.5 font-semibold">$1</mark>`
+  );
+}
 
 /**
  * Skeleton สำหรับการ์ดรายวิชา / บทเรียน / รายการสื่อ (ใช้แทน spinner ตอนโหลดครั้งแรก)
@@ -40,12 +87,12 @@ function renderEmptyState({
         !
       </div>
       <div class="space-y-1 max-w-md mx-auto">
-        <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">${title}</h2>
-        <p class="text-base text-slate-600 dark:text-slate-400 leading-relaxed">${description}</p>
+        <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">${escapeHtml(title)}</h2>
+        <p class="text-base text-slate-600 dark:text-slate-400 leading-relaxed">${escapeHtml(description)}</p>
       </div>
       <div>
         <a href="${actionHref}" class="inline-flex items-center justify-center min-h-11 px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-medium text-sm hover:opacity-90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-          ${actionLabel}
+          ${escapeHtml(actionLabel)}
         </a>
       </div>
     </div>
@@ -65,13 +112,13 @@ function renderBreadcrumb(trail = []) {
       : "";
 
     if (isLast || !item.href) {
-      return `${separator}<span class="font-medium text-slate-900 dark:text-slate-100 truncate max-w-[180px] sm:max-w-xs">${item.label}</span>`;
+      return `${separator}<span class="font-medium text-slate-900 dark:text-slate-100 truncate max-w-[180px] sm:max-w-xs">${escapeHtml(item.label)}</span>`;
     }
 
     return `
       ${separator}
       <a href="${item.href}" class="inline-flex items-center min-h-11 px-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 underline-offset-4 hover:underline rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-        ${item.label}
+        ${escapeHtml(item.label)}
       </a>
     `;
   }).join("");
@@ -102,8 +149,8 @@ function renderAppFooter(generatedAt) {
 
   return `
     <footer class="mt-10 pt-5 pb-24 lg:pb-8 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
-      <span>อัปเดตล่าสุด ${formattedTime}</span>
-      <span>คลังสื่อการเรียนรู้ • โหมดผู้เรียน (${typeof store !== "undefined" ? store.getUserId() : "guest"})</span>
+      <span>อัปเดตล่าสุด ${escapeHtml(formattedTime)}</span>
+      <span>คลังสื่อการเรียนรู้ • โหมดผู้เรียน (${typeof store !== "undefined" ? escapeHtml(store.getUserId()) : "guest"})</span>
     </footer>
   `;
 }
@@ -111,7 +158,6 @@ function renderAppFooter(generatedAt) {
 /**
  * ตัวจัดการ Toast แจ้งเตือนมุมจอ
  * - ห้าม re-render ทับหน้าจอเองระหว่างที่ผู้ใช้กำลังอ่านหรือทำควิซ
- * - ผู้ใช้กดรีเฟรชหรือกดปุ่มเองได้
  */
 const toastManager = (() => {
   let hideTimer = null;
@@ -137,10 +183,10 @@ const toastManager = (() => {
 
     container.innerHTML = `
       <div class="pointer-events-auto flex items-center justify-between gap-3 rounded-2xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-3 shadow-lg border border-slate-700 dark:border-slate-300">
-        <p class="text-sm font-medium leading-snug">${message}</p>
+        <p class="text-sm font-medium leading-snug">${escapeHtml(message)}</p>
         ${actionLabel ? `
           <button id="toastActionBtn" type="button" class="shrink-0 min-h-11 px-3.5 rounded-xl bg-blue-600 dark:bg-blue-700 text-white text-xs sm:text-sm font-semibold hover:bg-blue-500 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
-            ${actionLabel}
+            ${escapeHtml(actionLabel)}
           </button>
         ` : ""}
       </div>
