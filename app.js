@@ -1,37 +1,6 @@
-// ตั้งค่าเวลาแคช 30 นาที (มิลลิวินาที) เพื่อลดการดึงข้อมูลซ้ำ
-const CACHE_KEY = "social_hub_materials_v1";
-const CACHE_TTL_MS = 30 * 60 * 1000;
-
-// หากเชื่อม Google Sheets CSV/JSON ในอนาคต สามารถเปลี่ยนแหล่งข้อมูลใน fetchMaterialsData() ได้ทันที
-const INITIAL_MATERIALS = [
-  {
-    id: "SOC6-01",
-    subject: "สังคมศึกษา",
-    grade: "ม.6",
-    category: "pdf",
-    title: "สรุปหน้าที่พลเมืองและรัฐธรรมนูญ",
-    driveId: "REPLACE_WITH_DRIVE_FILE_ID_1",
-    summary: "เอกสารสรุปเนื้อหาสำคัญพร้อมผังความคิดทบทวนก่อนสอบ"
-  },
-  {
-    id: "LAW4-01",
-    subject: "กฎหมายที่ประชาชนควรรู้",
-    grade: "ม.4",
-    category: "image",
-    title: "อินโฟกราฟิกนิติกรรมและสัญญาเบื้องต้น",
-    driveId: "REPLACE_WITH_DRIVE_FILE_ID_2",
-    summary: "ภาพสรุปความแตกต่างและองค์ประกอบสำคัญของนิติกรรม"
-  },
-  {
-    id: "FIN6-01",
-    subject: "เงินทองของมีค่า",
-    grade: "ม.6",
-    category: "video",
-    title: "การวางแผนการเงินและบริหารรายรับ-รายจ่าย",
-    driveId: "REPLACE_WITH_DRIVE_FILE_ID_3",
-    summary: "วิดีโออธิบายหลักการออมและการจัดทำงบการเงินส่วนบุคคล"
-  }
-];
+const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxikPSxFQLDFLEYYp2lOA41CGheNEv5iGTYIosUDJVY81tKzBAVf26px9CnlsBtMcUJ/exec";
+const CACHE_KEY = "social_hub_drive_materials_v2";
+const CACHE_TTL_MS = 15 * 60 * 1000; // แคช 15 นาทีในเบราว์เซอร์
 
 const CATEGORY_LABELS = {
   pdf: "PDF",
@@ -52,7 +21,7 @@ function getDriveDownloadUrl(driveId) {
   return `https://drive.google.com/uc?export=download&id=${driveId}`;
 }
 
-function loadFromCache() {
+function readLocalCache() {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
@@ -61,113 +30,180 @@ function loadFromCache() {
       localStorage.removeItem(CACHE_KEY);
       return null;
     }
-    return parsed.data;
+    return parsed.items;
   } catch {
     return null;
   }
 }
 
-function saveToCache(data) {
+function writeLocalCache(items) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), items }));
   } catch {
-    // ข้ามกรณีพื้นที่เก็บข้อมูลเต็ม
+    // ข้ามหากพื้นที่เต็ม
   }
 }
 
-async function fetchMaterialsData(forceRefresh = false) {
-  const cacheStatusEl = document.getElementById("cacheStatus");
-  if (!forceRefresh) {
-    const cached = loadFromCache();
-    if (cached) {
-      cacheStatusEl.textContent = "โหลดจากแคชในเครื่องแล้ว (ไม่เรียกซ้ำ)";
+async function fetchMaterials(forceSync = false) {
+  const statusEl = document.getElementById("cacheStatus");
+
+  if (!forceSync) {
+    const cached = readLocalCache();
+    if (cached && cached.length > 0) {
+      statusEl.textContent = "โหลดจากแคชในเครื่องแล้ว (ไวขึ้นและไม่เรียกซ้ำ)";
       return cached;
     }
   }
 
-  // จุดขยาย (Scaling): เปลี่ยนมา fetch URL จาก Google Apps Script Web App หรือ Google Sheets CSV ได้ที่นี่
-  const data = INITIAL_MATERIALS;
-  saveToCache(data);
-  cacheStatusEl.textContent = "อัปเดตข้อมูลล่าสุดเรียบร้อย";
-  return data;
+  statusEl.textContent = forceSync ? "กำลังซิงก์โฟลเดอร์จาก Google Drive..." : "กำลังดึงข้อมูลรายการสื่อ...";
+  const url = forceSync ? `${GAS_WEB_APP_URL}?action=sync` : `${GAS_WEB_APP_URL}?action=list`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("ไม่สามารถเชื่อมต่อ Web App ได้");
+
+  const json = await res.json();
+  const items = Array.isArray(json.items) ? json.items : [];
+  writeLocalCache(items);
+  statusEl.textContent = "อัปเดตข้อมูลล่าสุดเรียบร้อย";
+  return items;
 }
 
-function populateFilters(items) {
-  const subjectSelect = document.getElementById("subjectFilter");
-  const gradeSelect = document.getElementById("gradeFilter");
-
-  const subjects = [...new Set(items.map((i) => i.subject))];
-  const grades = [...new Set(items.map((i) => i.grade))];
-
-  subjectSelect.innerHTML = `<option value="all">ทุกวิชา</option>` +
-    subjects.map((s) => `<option value="${s}">${s}</option>`).join("");
-
-  gradeSelect.innerHTML = `<option value="all">ทุกระดับชั้น</option>` +
-    grades.map((g) => `<option value="${g}">${g}</option>`).join("");
+function populateSelectOptions(selectEl, defaultLabel, values) {
+  const unique = [...new Set(values.filter(Boolean))];
+  selectEl.innerHTML = `<option value="all">${defaultLabel}</option>` +
+    unique.map((v) => `<option value="${v}">${v}</option>`).join("");
 }
 
-function renderMaterials() {
+function updateFilters() {
+  const currentSubject = document.getElementById("subjectFilter").value;
+  const currentGrade = document.getElementById("gradeFilter").value;
+  const currentChapter = document.getElementById("chapterFilter").value;
+
+  populateSelectOptions(
+    document.getElementById("subjectFilter"),
+    "ทุกวิชา",
+    allMaterials.map((m) => m.subject)
+  );
+  document.getElementById("subjectFilter").value =
+    allMaterials.some((m) => m.subject === currentSubject) ? currentSubject : "all";
+
+  const bySubject = currentSubject === "all"
+    ? allMaterials
+    : allMaterials.filter((m) => m.subject === currentSubject);
+
+  populateSelectOptions(
+    document.getElementById("gradeFilter"),
+    "ทุกระดับชั้น",
+    bySubject.map((m) => m.grade)
+  );
+  document.getElementById("gradeFilter").value =
+    bySubject.some((m) => m.grade === currentGrade) ? currentGrade : "all";
+
+  const bySubjectGrade = currentGrade === "all"
+    ? bySubject
+    : bySubject.filter((m) => m.grade === currentGrade);
+
+  populateSelectOptions(
+    document.getElementById("chapterFilter"),
+    "ทุกบทเรียน",
+    bySubjectGrade.map((m) => m.chapter)
+  );
+  document.getElementById("chapterFilter").value =
+    bySubjectGrade.some((m) => m.chapter === currentChapter) ? currentChapter : "all";
+}
+
+function groupByChapter(items) {
+  const map = new Map();
+  items.forEach((item) => {
+    const key = `${item.subject} • ${item.grade} | ${item.chapter}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        subject: item.subject,
+        grade: item.grade,
+        chapter: item.chapter,
+        files: []
+      });
+    }
+    map.get(key).files.push(item);
+  });
+  return [...map.values()];
+}
+
+function renderGroupedMaterials() {
   const keyword = document.getElementById("searchInput").value.trim().toLowerCase();
   const subject = document.getElementById("subjectFilter").value;
   const grade = document.getElementById("gradeFilter").value;
+  const chapter = document.getElementById("chapterFilter").value;
   const category = document.getElementById("categoryFilter").value;
 
   const filtered = allMaterials.filter((item) => {
-    const matchKeyword =
+    const matchText =
       !keyword ||
-      item.title.toLowerCase().includes(keyword) ||
-      item.summary.toLowerCase().includes(keyword) ||
-      item.subject.toLowerCase().includes(keyword);
+      String(item.title || "").toLowerCase().includes(keyword) ||
+      String(item.chapter || "").toLowerCase().includes(keyword) ||
+      String(item.subject || "").toLowerCase().includes(keyword);
     const matchSubject = subject === "all" || item.subject === subject;
     const matchGrade = grade === "all" || item.grade === grade;
+    const matchChapter = chapter === "all" || item.chapter === chapter;
     const matchCategory = category === "all" || item.category === category;
-    return matchKeyword && matchSubject && matchGrade && matchCategory;
+    return matchText && matchSubject && matchGrade && matchChapter && matchCategory;
   });
 
-  document.getElementById("resultCount").textContent = `พบสื่อการเรียนรู้ ${filtered.length} รายการ`;
-  const grid = document.getElementById("materialsGrid");
+  document.getElementById("resultCount").textContent = `พบไฟล์สื่อทั้งหมด ${filtered.length} รายการ`;
+  const container = document.getElementById("chaptersContainer");
 
   if (!filtered.length) {
-    grid.innerHTML = `<div class="col-span-full bg-white p-8 rounded-2xl text-center text-slate-500 border border-slate-200">ไม่พบสื่อที่ตรงกับเงื่อนไขที่เลือก</div>`;
+    container.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-slate-200 text-center text-slate-500">ไม่พบไฟล์ที่ตรงกับตัวกรองที่เลือก</div>`;
     return;
   }
 
-  grid.innerHTML = filtered.map((item) => `
-    <article class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-4">
-      <div class="space-y-2">
-        <div class="flex flex-wrap gap-1.5 text-xs">
-          <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-medium">${item.subject}</span>
-          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">${item.grade}</span>
-          <span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800">${CATEGORY_LABELS[item.category] || item.category}</span>
+  const groups = groupByChapter(filtered);
+
+  container.innerHTML = groups.map((group) => `
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div>
+          <span class="text-xs font-semibold text-indigo-600">${group.subject} (${group.grade})</span>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">${group.chapter}</h2>
         </div>
-        <h3 class="font-bold text-slate-900 text-base leading-snug">${item.title}</h3>
-        <p class="text-sm text-slate-600">${item.summary}</p>
+        <span class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">${group.files.length} ไฟล์</span>
       </div>
-      <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
-        <button onclick="openViewer('${item.id}')" class="flex-1 py-2 px-3 text-xs sm:text-sm font-medium rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition">
-          เปิดดูในเว็บ
-        </button>
-        <a href="${getDriveDownloadUrl(item.driveId)}" target="_blank" rel="noopener" class="py-2 px-3 text-xs sm:text-sm font-medium rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 transition">
-          ดาวน์โหลด
-        </a>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        ${group.files.map((file) => `
+          <article class="rounded-xl border border-slate-200 p-3.5 flex flex-col justify-between gap-3 hover:border-indigo-300 transition">
+            <div class="space-y-1.5">
+              <span class="inline-block text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-medium">
+                ${CATEGORY_LABELS[file.category] || file.category}
+              </span>
+              <h3 class="font-semibold text-sm text-slate-900 break-words">${file.title}</h3>
+            </div>
+            <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+              <button onclick="openViewer('${file.drive_id}', '${file.category}', '${encodeURIComponent(file.title)}')" class="flex-1 py-1.5 px-2.5 text-xs font-medium rounded-lg bg-slate-900 text-white hover:bg-slate-800">
+                เปิดดู
+              </button>
+              <a href="${getDriveDownloadUrl(file.drive_id)}" target="_blank" rel="noopener" class="py-1.5 px-2.5 text-xs font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
+                ดาวน์โหลด
+              </a>
+            </div>
+          </article>
+        `).join("")}
       </div>
-    </article>
+    </div>
   `).join("");
 }
 
-function openViewer(id) {
-  const item = allMaterials.find((m) => m.id === id);
-  if (!item) return;
-
+function openViewer(driveId, category, encodedTitle) {
+  const title = decodeURIComponent(encodedTitle);
   const modal = document.getElementById("viewerModal");
   const body = document.getElementById("viewerBody");
-  document.getElementById("viewerTitle").textContent = item.title;
-  document.getElementById("downloadLink").href = getDriveDownloadUrl(item.driveId);
 
-  if (item.category === "image") {
-    body.innerHTML = `<img src="${getDrivePreviewUrl(item.driveId, item.category)}" alt="${item.title}" class="max-h-[70vh] w-auto rounded-xl object-contain" />`;
+  document.getElementById("viewerTitle").textContent = title;
+  document.getElementById("downloadLink").href = getDriveDownloadUrl(driveId);
+
+  if (category === "image") {
+    body.innerHTML = `<img src="${getDrivePreviewUrl(driveId, category)}" alt="${title}" class="max-h-[70vh] w-auto rounded-xl object-contain" />`;
   } else {
-    body.innerHTML = `<iframe src="${getDrivePreviewUrl(item.driveId, item.category)}" class="w-full h-[65vh] rounded-xl border-0 bg-white" allow="autoplay"></iframe>`;
+    body.innerHTML = `<iframe src="${getDrivePreviewUrl(driveId, category)}" class="w-full h-[65vh] rounded-xl border-0 bg-white" allow="autoplay"></iframe>`;
   }
 
   modal.classList.remove("hidden");
@@ -182,19 +218,37 @@ function closeViewer() {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-  allMaterials = await fetchMaterialsData(false);
-  populateFilters(allMaterials);
-  renderMaterials();
+  try {
+    allMaterials = await fetchMaterials(false);
+    updateFilters();
+    renderGroupedMaterials();
+  } catch (err) {
+    document.getElementById("resultCount").textContent = "โหลดข้อมูลไม่สำเร็จ กรุณาตรวจสอบ GAS_WEB_APP_URL และสิทธิ์ Web App";
+    console.error(err);
+  }
 
-  ["searchInput", "subjectFilter", "gradeFilter", "categoryFilter"].forEach((id) => {
-    document.getElementById(id).addEventListener("input", renderMaterials);
-    document.getElementById(id).addEventListener("change", renderMaterials);
+  document.getElementById("subjectFilter").addEventListener("change", () => {
+    document.getElementById("gradeFilter").value = "all";
+    document.getElementById("chapterFilter").value = "all";
+    updateFilters();
+    renderGroupedMaterials();
+  });
+
+  document.getElementById("gradeFilter").addEventListener("change", () => {
+    document.getElementById("chapterFilter").value = "all";
+    updateFilters();
+    renderGroupedMaterials();
+  });
+
+  ["searchInput", "chapterFilter", "categoryFilter"].forEach((id) => {
+    document.getElementById(id).addEventListener("input", renderGroupedMaterials);
+    document.getElementById(id).addEventListener("change", renderGroupedMaterials);
   });
 
   document.getElementById("btnRefresh").addEventListener("click", async () => {
-    allMaterials = await fetchMaterialsData(true);
-    populateFilters(allMaterials);
-    renderMaterials();
+    allMaterials = await fetchMaterials(true);
+    updateFilters();
+    renderGroupedMaterials();
   });
 
   document.getElementById("closeViewer").addEventListener("click", closeViewer);
