@@ -1,11 +1,3 @@
-/**
- * Service Worker แบบเบา (รองรับ GitHub Pages Subpath ด้วย Relative URLs)
- * - Static Assets (HTML / CSS / JS / Fonts / Icons): Cache-First + อัปเดตเบื้องหลัง
- * - Apps Script API (script.google.com / script.googleusercontent.com): Network-First + Fallback
- *
- * [วิธีอัปเดตเวอร์ชันเมื่อ Push โค้ดใหม่]
- * เปลี่ยนค่า CACHE_VERSION ด้านล่าง (เช่น v1.0.0 -> v1.0.1) แล้ว commit/push
- */
 const CACHE_VERSION = "v1.0.1";
 const STATIC_CACHE = `socialhub-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `socialhub-runtime-${CACHE_VERSION}`;
@@ -14,6 +6,8 @@ const APP_SHELL_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
+  "./icon-192.png",
+  "./icon-512.png",
   "./config.js",
   "./store.js",
   "./ui.js",
@@ -42,7 +36,9 @@ function isFontOrCdnAsset(urlObj) {
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(STATIC_CACHE).then((cache) => {
-      return cache.addAll(APP_SHELL_ASSETS);
+      return Promise.allSettled(
+        APP_SHELL_ASSETS.map((asset) => cache.add(asset))
+      );
     }).then(() => self.skipWaiting())
   );
 });
@@ -71,7 +67,6 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
 
-  // 1. Apps Script API -> Network-First (ดึงข้อมูลล่าสุดก่อน หากออฟไลน์ใช้ข้อมูลจาก Runtime Cache)
   if (isGasEndpoint(url)) {
     event.respondWith(
       fetch(req)
@@ -95,7 +90,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 2. HTML Navigation -> Cache-First พร้อมอัปเดตแคชเบื้องหลัง (รองรับออฟไลน์บน subpath)
   if (req.mode === "navigate") {
     event.respondWith(
       caches.match("./index.html").then((cachedHtml) => {
@@ -115,7 +109,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. Static Assets (Same-origin JS/CSS/Images + Google Fonts/Tailwind) -> Cache-First
   if (url.origin === self.location.origin || isFontOrCdnAsset(url)) {
     event.respondWith(
       caches.match(req).then((cachedRes) => {
@@ -126,7 +119,7 @@ self.addEventListener("fetch", (event) => {
             caches.open(STATIC_CACHE).then((cache) => cache.put(req, copy));
           }
           return networkRes;
-        });
+        }).catch(() => cachedRes);
       })
     );
   }
