@@ -8,6 +8,7 @@
   const SCHEMA_VERSION = 1;
 
   const DEFAULT_STATE = Object.freeze({
+    userId: "",
     viewedMaterials: {},     // { [materialKey]: timestampMs }
     flashcardProgress: {},   // { [chapterKey]: { knownIds: string[], updatedAt: number } }
     quizBest: {},            // { [chapterKey]: { score, bestScore, latestScore, total, at, latestAt } }
@@ -61,6 +62,17 @@
 
   function set(key, value) {
     return writeJson(key, value);
+  }
+
+  function getUserId() {
+    const val = get("userId", "");
+    return typeof val === "string" ? val : "";
+  }
+
+  function setUserId(userId) {
+    const cleanId = String(userId || "").trim();
+    set("userId", cleanId);
+    return cleanId;
   }
 
   function getViewedMaterials() {
@@ -223,6 +235,8 @@
   global.store = {
     get,
     set,
+    getUserId,
+    setUserId,
     getViewedMaterials,
     markMaterialViewed,
     getFlashcardProgressMap,
