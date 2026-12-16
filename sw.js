@@ -6,7 +6,7 @@
  * [วิธีอัปเดตเวอร์ชันเมื่อ Push โค้ดใหม่]
  * เปลี่ยนค่า CACHE_VERSION ด้านล่าง (เช่น v1.0.0 -> v1.0.1) แล้ว commit/push
  */
-const CACHE_VERSION = "v1.0.0";
+const CACHE_VERSION = "v1.0.1";
 const STATIC_CACHE = `socialhub-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `socialhub-runtime-${CACHE_VERSION}`;
 
