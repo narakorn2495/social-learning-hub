@@ -299,19 +299,29 @@ function getMaterials(courseKey, chapterKey) {
 
 function matchChapterKey(item, chapterKey) {
   if (!chapterKey || chapterKey === "all") return true;
+
+  const itemChapter = String(item.chapter || "").trim();
+  const itemSubject = String(item.subject || "").trim();
+
   if (chapterKey.includes("/")) {
     const [targetCourse, targetChapter] = chapterKey.split("/");
-    const courseMatch = currentBundle?.materials?.some(
-      (m) => m.course_folder === targetCourse && m.subject === item.subject
-    );
-    return Boolean(courseMatch) && String(item.chapter || "").trim() === targetChapter;
-  }
-  return String(item.chapter || "").trim() === chapterKey;
-}
+    if (itemChapter !== String(targetChapter || "").trim()) return false;
 
-function getFlashcards(chapterKey) {
-  const cards = currentBundle?.flashcards || [];
-  return cards.filter((c) => matchChapterKey(c, chapterKey));
+    const courseBaseWithoutPrefix = targetCourse.replace(/^\d+_/, "").trim();
+    const courseMatch = currentBundle?.materials?.some((m) => {
+      if (m.course_folder !== targetCourse) return false;
+      const mSubj = String(m.subject || "").trim();
+      return (
+        mSubj === itemSubject ||
+        m.course_folder === itemSubject ||
+        courseBaseWithoutPrefix === itemSubject ||
+        itemSubject.startsWith(mSubj + "_")
+      );
+    });
+    return Boolean(courseMatch);
+  }
+
+  return itemChapter === chapterKey;
 }
 
 function getQuizzes(chapterKey) {
