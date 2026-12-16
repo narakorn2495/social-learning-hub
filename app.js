@@ -1,6 +1,6 @@
 /**
  * Data Layer (loadBundle + Cache-First + Grouping Helpers)
- * และ App Shell Orchestrator (3 หน้าหลัก, ค้นหาแบบ Substring + Debounce, การ์ดสื่อ, Preview, Flashcard, Quiz)
+ * และ App Shell Orchestrator (หน้าแรก, หน้าวิชา, หน้าบท, หน้าบันทึก, หน้าค้นหา, Progress Tracking)
  */
 const GAS_WEB_APP_URL = (typeof APP_CONFIG !== "undefined" && APP_CONFIG.gasWebAppUrl)
   || "https://script.google.com/macros/s/AKfycbxikPSxFQLDFLEYYp2lOA41CGheNEv5iGTYIosUDJVY81tKzBAVf26px9CnlsBtMcUJ/exec";
@@ -105,7 +105,7 @@ function writeBundleCache(data) {
   }
 }
 
-async function fetchBundleFromServer() {
+async function fetchBundleFromServer(forceRefresh = false) {
   if (inflightBundlePromise) {
     return inflightBundlePromise;
   }
@@ -113,7 +113,8 @@ async function fetchBundleFromServer() {
   inflightBundlePromise = (async () => {
     try {
       const separator = GAS_WEB_APP_URL.includes("?") ? "&" : "?";
-      const bustUrl = `${GAS_WEB_APP_URL}${separator}_t=${Date.now()}`;
+      const actionParam = forceRefresh ? "action=refresh&" : "";
+      const bustUrl = `${GAS_WEB_APP_URL}${separator}${actionParam}_t=${Date.now()}`;
       const res = await fetch(bustUrl, {
         method: "GET",
         cache: "no-store"
@@ -143,7 +144,7 @@ async function loadBundle(onRender, options = {}) {
       onRender(currentBundle, { source: "cache", savedAt: cached.savedAt });
     }
 
-    fetchBundleFromServer()
+    fetchBundleFromServer(false)
       .then((freshData) => {
         const prevSerialized = JSON.stringify(cached.data);
         const nextSerialized = JSON.stringify(freshData);
@@ -166,7 +167,7 @@ async function loadBundle(onRender, options = {}) {
   }
 
   try {
-    const freshData = await fetchBundleFromServer();
+    const freshData = await fetchBundleFromServer(true);
     writeBundleCache(freshData);
     currentBundle = freshData;
     isBundleLoaded = true;
@@ -250,7 +251,7 @@ function getChapters(courseKey) {
   const map = new Map();
 
   materials
-    .filter((m) => !courseKey || m.course_folder === courseKey)
+    .filter((m) => !courseKey || courseKey === "all" || m.course_folder === courseKey)
     .forEach((m) => {
       const cFolder = m.course_folder || "";
       const chRaw = m.chapter || "";
@@ -333,6 +334,7 @@ function getQuizzes(chapterKey) {
   const quizzes = currentBundle?.quizzes || [];
   return quizzes.filter((q) => matchChapterKey(q, chapterKey));
 }
+
 function searchMaterialsInMemory(rawQuery, materialsList = null) {
   const normQuery = normalizeSearchText(rawQuery);
   if (!normQuery) return [];
@@ -355,7 +357,98 @@ function searchMaterialsInMemory(rawQuery, materialsList = null) {
 }
 
 // ==========================================
-// 4. File Card Component (การ์ดไฟล์)
+// 4. Progress & Relative Time Helpers (via store API)
+// ==========================================
+function formatRelativeThaiTime(timestampMs) {
+  const ts = Number(timestampMs);
+  if (!ts || Number.isNaN(ts)) return "";
+
+  const now = new Date();
+  const target = new Date(ts);
+  const diffSec = Math.max(0, Math.floor((now.getTime() - ts) / 1000));
+
+  if (diffSec < 60) return "เมื่อสักครู่";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} นาทีที่แล้ว`;
+  const diffHr = Math.floor(diffMin / 60);
+
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfTargetDay = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime();
+  const dayDiff = Math.round((startOfToday - startOfTargetDay) / (24 * 60 * 60 * 1000));
+
+  if (dayDiff === 0 && diffHr < 24) return `${diffHr} ชั่วโมงที่แล้ว`;
+  if (dayDiff === 1) return "เมื่อวาน";
+  if (dayDiff > 1 && dayDiff < 7) return `${dayDiff} วันที่แล้ว`;
+  return target.toLocaleDateString("th-TH", { day: "numeric", month: "short" });
+}
+
+function getChapterProgressSummary(courseKey, chapterKey) {
+  const materials = getMaterials(courseKey, chapterKey);
+  const flashcards = getFlashcards(chapterKey);
+  const quizzes = getQuizzes(chapterKey);
+
+  const viewedMap = typeof store.getViewedMaterials === "function"
+    ? store.getViewedMaterials()
+    : (store.get("viewedMaterials", {}) || {});
+
+  const viewedCount = materials.filter((m) => {
+    const k = String(m.id || m.drive_id || m.title);
+    return Boolean(viewedMap && viewedMap[k]);
+  }).length;
+
+  const knownIds = typeof store.getChapterKnownCardIds === "function"
+    ? store.getChapterKnownCardIds(chapterKey)
+    : [];
+  const cardIdSet = new Set(flashcards.map((c, idx) => String(c.id || `fc_${idx + 1}`)));
+  const knownCount = flashcards.length > 0
+    ? knownIds.filter((id) => cardIdSet.has(String(id))).length
+    : 0;
+
+  const quizBestMap = typeof store.getQuizBestMap === "function"
+    ? store.getQuizBestMap()
+    : (store.get("quizBest", {}) || {});
+  const qRecord = quizBestMap[chapterKey] || null;
+  const latestQuizText = qRecord
+    ? (typeof qRecord.latestScore === "number"
+        ? `${qRecord.latestScore}/${qRecord.total}`
+        : `${qRecord.score}/${qRecord.total}`)
+    : "-";
+
+  // คำนวณเปอร์เซ็นต์ความก้าวหน้าของบทจากองค์ประกอบที่มีอยู่จริง
+  const ratios = [];
+  if (materials.length > 0) ratios.push(viewedCount / materials.length);
+  if (flashcards.length > 0) ratios.push(knownCount / flashcards.length);
+  if (quizzes.length > 0 && qRecord && Number(qRecord.total) > 0) {
+    const scoreVal = typeof qRecord.latestScore === "number" ? qRecord.latestScore : (Number(qRecord.score) || 0);
+    ratios.push(Math.min(1, Math.max(0, scoreVal / Number(qRecord.total))));
+  }
+
+  const percent = ratios.length > 0
+    ? Math.round((ratios.reduce((sum, r) => sum + r, 0) / ratios.length) * 100)
+    : 0;
+
+  return {
+    viewedCount,
+    totalMaterials: materials.length,
+    knownCount,
+    totalFlashcards: flashcards.length,
+    totalQuizzes: quizzes.length,
+    latestQuizText,
+    percent
+  };
+}
+
+function getCourseOverallPercent(courseKey) {
+  const chapters = getChapters(courseKey);
+  if (!chapters.length) return 0;
+  const sum = chapters.reduce((acc, ch) => {
+    return acc + getChapterProgressSummary(courseKey, ch.chapterKey).percent;
+  }, 0);
+  return Math.round(sum / chapters.length);
+}
+
+// ==========================================
+// 5. File Card Component (การ์ดไฟล์)
 // ==========================================
 function getFileTypeIcon(fileType = "") {
   const t = String(fileType).toLowerCase();
@@ -377,9 +470,13 @@ function markMaterialViewedAndOpen(file, containerEl = null) {
   if (!file) return;
   const matKey = String(file.id || file.drive_id || file.title);
 
-  const viewedMap = store.get("viewedMaterials", {}) || {};
-  viewedMap[matKey] = Date.now();
-  store.set("viewedMaterials", viewedMap);
+  if (typeof store.markMaterialViewed === "function") {
+    store.markMaterialViewed(matKey);
+  } else {
+    const viewedMap = store.get("viewedMaterials", {}) || {};
+    viewedMap[matKey] = Date.now();
+    store.set("viewedMaterials", viewedMap);
+  }
 
   if (containerEl) {
     const badge = containerEl.querySelector(`[data-viewed-badge="${CSS.escape(matKey)}"]`);
@@ -398,7 +495,9 @@ function renderFileCard(file, options = {}) {
   const { highlightQuery = "", courseKey = "" } = options;
   const theme = getCourseTheme(courseKey || file.course_folder);
   const fType = file.fileType || file.category || "other";
-  const viewedMap = store.get("viewedMaterials", {});
+  const viewedMap = typeof store.getViewedMaterials === "function"
+    ? store.getViewedMaterials()
+    : (store.get("viewedMaterials", {}) || {});
   const matKey = String(file.id || file.drive_id || file.title);
   const isViewed = Boolean(viewedMap && viewedMap[matKey]);
 
@@ -473,7 +572,7 @@ function bindFileCardPreviewEvents(containerEl, materialsList) {
 }
 
 // ==========================================
-// 5. Sidebar, Bottom Nav & Main Views
+// 6. Sidebar, Bottom Nav & Views
 // ==========================================
 function renderDesktopSidebar(activeRoute) {
   const sidebarEl = document.getElementById("desktopSidebar");
@@ -525,56 +624,115 @@ function renderDesktopSidebar(activeRoute) {
 function updateBottomNavActive(route) {
   const homeLink = document.getElementById("navHome");
   const courseLink = document.getElementById("navCourses");
+  const savedLink = document.getElementById("navSaved");
   const searchLink = document.getElementById("navSearch");
 
   const activeCls = "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold";
   const idleCls = "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800";
 
-  [homeLink, courseLink, searchLink].forEach((el) => {
+  [homeLink, courseLink, savedLink, searchLink].forEach((el) => {
     if (!el) return;
-    el.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${idleCls}`;
+    el.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${idleCls}`;
   });
 
   if (route.name === "home" && homeLink) {
-    homeLink.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeCls}`;
+    homeLink.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeCls}`;
   } else if ((route.name === "course" || route.name === "chapter") && courseLink) {
-    courseLink.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeCls}`;
+    courseLink.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeCls}`;
+  } else if (route.name === "saved" && savedLink) {
+    savedLink.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeCls}`;
   } else if (route.name === "search" && searchLink) {
-    searchLink.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeCls}`;
+    searchLink.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeCls}`;
   }
 }
 
 function renderHomeView(viewContainer) {
   const courses = getCourses();
-  const lastVisited = store.get("lastVisited", null);
+  const lastVisited = typeof store.getLastVisited === "function"
+    ? store.getLastVisited()
+    : store.get("lastVisited", null);
+  const pinnedList = typeof store.getPinnedChapters === "function"
+    ? store.getPinnedChapters()
+    : (store.get("pinned", []) || []);
 
   let continueCardHtml = "";
   if (lastVisited && lastVisited.courseKey) {
     const targetCourse = courses.find((c) => c.courseKey === lastVisited.courseKey);
     const chapters = getChapters(lastVisited.courseKey);
-    const chIdx = typeof lastVisited.chapterIndex === "number" ? lastVisited.chapterIndex : 0;
+    const chIdx = typeof lastVisited.chapterIndex === "number" && chapters[lastVisited.chapterIndex]
+      ? lastVisited.chapterIndex
+      : 0;
     const targetChapter = chapters[chIdx] || chapters[0];
     const theme = getCourseTheme(lastVisited.courseKey);
+    const relTime = formatRelativeThaiTime(lastVisited.at);
 
+    const tabLabelMap = {
+      materials: "สื่อการเรียน",
+      flashcards: "Flashcard",
+      quiz: "แบบทดสอบ"
+    };
+    const activeTabKey = lastVisited.tab || "materials";
     const resumeHref = targetChapter
-      ? `#/course/${encodeURIComponent(lastVisited.courseKey)}/chapter/${chapters.indexOf(targetChapter)}/${lastVisited.tab || "materials"}`
+      ? `#/course/${encodeURIComponent(lastVisited.courseKey)}/chapter/${chIdx}/${activeTabKey}`
       : `#/course/${encodeURIComponent(lastVisited.courseKey)}`;
 
     continueCardHtml = `
       <section aria-label="เรียนต่อจากที่ค้างไว้" class="rounded-2xl border-2 ${theme.accentBorder} bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
         <div class="space-y-1 min-w-0">
-          <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full border ${theme.accentSoftBg}">
-            เรียนต่อจากที่ค้างไว้
-          </span>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full border ${theme.accentSoftBg}">
+              เรียนต่อ
+            </span>
+            ${relTime ? `<span class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(relTime)}</span>` : ""}
+          </div>
           <h2 class="font-heading text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
             ${escapeHtml(targetCourse?.subject || lastVisited.courseKey)}
             ${targetChapter ? `— ${escapeHtml(targetChapter.title)}` : ""}
           </h2>
+          <p class="text-xs text-slate-600 dark:text-slate-400">
+            แท็บล่าสุด: ${escapeHtml(tabLabelMap[activeTabKey] || activeTabKey)}
+          </p>
         </div>
         <a href="${resumeHref}"
            class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold ${theme.accentBg} transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
           เรียนต่อเลย
         </a>
+      </section>
+    `;
+  }
+
+  let examPrepHtml = "";
+  if (pinnedList.length > 0) {
+    examPrepHtml = `
+      <section aria-label="เตรียมสอบ (บทที่ปักหมุด)" class="space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">เตรียมสอบ</h2>
+          <a href="#/saved" class="text-xs sm:text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline">
+            ดูหน้าบันทึกทั้งหมด →
+          </a>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          ${pinnedList.map((pin) => {
+            const theme = getCourseTheme(pin.courseKey);
+            const summary = getChapterProgressSummary(pin.courseKey, pin.chapterKey);
+            const href = `#/course/${encodeURIComponent(pin.courseKey)}/chapter/${pin.chapterIndex || 0}/quiz`;
+            return `
+              <a href="${href}"
+                 class="block rounded-2xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 p-4 space-y-2 hover:border-amber-400 transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="font-semibold text-amber-800 dark:text-amber-300">📌 ${escapeHtml(pin.subject || pin.courseKey)}</span>
+                  <span class="font-bold text-slate-700 dark:text-slate-300">${summary.percent}%</span>
+                </div>
+                <h3 class="font-heading text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                  ${escapeHtml(pin.title || pin.chapterKey)}
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                  สื่อ ${summary.viewedCount}/${summary.totalMaterials} • การ์ดจำได้ ${summary.knownCount}/${summary.totalFlashcards} • ควิซล่าสุด ${escapeHtml(summary.latestQuizText)}
+                </p>
+              </a>
+            `;
+          }).join("")}
+        </div>
       </section>
     `;
   }
@@ -587,7 +745,7 @@ function renderHomeView(viewContainer) {
           ค้นหาใบความรู้ วิดีโอ ภาพ หรือบทเรียน
         </label>
         <div class="flex flex-col sm:flex-row gap-2">
-          <input id="homeSearchInput" type="search" placeholder="พิมพ์คำค้นหา เช่น ศาสนา, กฎหมาย, การออม..."
+          <input id="homeSearchInput" type="search" placeholder="พิมพ์คำค้นหา เช่น ศาสนา, รัฐศาสตร์, การออม..."
                  class="flex-1 min-h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
           <button id="homeSearchGoBtn" type="button"
                   class="min-h-11 px-5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold hover:opacity-90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
@@ -597,12 +755,14 @@ function renderHomeView(viewContainer) {
       </section>
 
       ${continueCardHtml}
+      ${examPrepHtml}
 
       <section aria-label="รายวิชา" class="space-y-3">
         <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">รายวิชาทั้งหมด</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           ${courses.map((c) => {
             const theme = getCourseTheme(c.courseKey);
+            const overallPct = getCourseOverallPercent(c.courseKey);
             return `
               <a href="#/course/${encodeURIComponent(c.courseKey)}"
                  class="group block rounded-2xl border-2 ${theme.accentBorder} bg-white dark:bg-slate-900 p-5 space-y-3 hover:shadow-md transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
@@ -610,11 +770,14 @@ function renderHomeView(viewContainer) {
                   <span class="inline-block text-xs font-semibold px-2.5 py-1 rounded-full border ${theme.accentSoftBg}">
                     ${escapeHtml(c.grade || "มัธยมศึกษา")}
                   </span>
-                  <span class="text-xs font-semibold ${theme.accentText}">เปิดวิชา →</span>
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-200">${overallPct}%</span>
                 </div>
                 <h3 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">
                   ${escapeHtml(c.subject || c.courseKey)}
                 </h3>
+                <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
+                  <div class="h-full ${theme.accentBg} transition-all duration-200" style="width: ${overallPct}%"></div>
+                </div>
                 <p class="text-sm text-slate-600 dark:text-slate-400">
                   ${c.chapterCount} บทเรียน • ${c.materialCount} สื่อ
                 </p>
@@ -667,7 +830,6 @@ function renderCourseView(viewContainer, courseKey) {
   const allCourseMaterials = getMaterials(courseKey, "all");
   const theme = getCourseTheme(courseKey);
   const courseTitle = chapters[0]?.subject || allCourseMaterials[0]?.subject || courseKey;
-  const quizBestMap = store.get("quizBest", {}) || {};
 
   if (!allCourseMaterials.length && !chapters.length) {
     viewContainer.innerHTML = `
@@ -693,6 +855,8 @@ function renderCourseView(viewContainer, courseKey) {
     { key: "image", label: "ภาพ" }
   ];
 
+  const courseOverallPct = getCourseOverallPercent(courseKey);
+
   viewContainer.innerHTML = `
     ${renderBreadcrumb([
       { label: "หน้าแรก", href: "#/" },
@@ -703,7 +867,7 @@ function renderCourseView(viewContainer, courseKey) {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full border ${theme.accentSoftBg}">
-            ${escapeHtml(chapters[0]?.grade || allCourseMaterials[0]?.grade || "")}
+            ${escapeHtml(chapters[0]?.grade || allCourseMaterials[0]?.grade || "")} • ความก้าวหน้ารวม ${courseOverallPct}%
           </span>
           <h2 class="font-heading text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
             ${escapeHtml(courseTitle)}
@@ -814,35 +978,39 @@ function renderCourseView(viewContainer, courseKey) {
     dynEl.innerHTML = `
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         ${chapters.map((ch, idx) => {
-          const qBest = quizBestMap[ch.chapterKey];
-          const displayQuizScore = qBest
-            ? (typeof qBest.latestScore === "number" ? `${qBest.latestScore}/${qBest.total}` : `${qBest.score}/${qBest.total}`)
-            : null;
-          const bestQuizScore = qBest && typeof qBest.score === "number" ? `${qBest.score}/${qBest.total}` : null;
+          const summary = getChapterProgressSummary(courseKey, ch.chapterKey);
+          const isPinned = typeof store.isChapterPinned === "function"
+            ? store.isChapterPinned(ch.chapterKey)
+            : false;
 
           return `
             <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col justify-between gap-4">
-              <div class="space-y-1.5">
+              <div class="space-y-2">
                 <div class="flex items-center justify-between gap-2 text-xs font-semibold ${theme.accentText}">
-                  <span>บทที่ ${idx + 1}</span>
-                  <span>${ch.materialCount} สื่อ</span>
+                  <span>บทที่ ${idx + 1} • ${summary.percent}%</span>
+                  <button type="button"
+                          data-pin-chapter-key="${escapeHtml(ch.chapterKey)}"
+                          data-pin-chapter-index="${idx}"
+                          class="min-h-11 px-3 rounded-xl border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
+                            isPinned
+                              ? "border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200"
+                              : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          }">
+                    ${isPinned ? "📌 ปักหมุดแล้ว" : "ปักหมุด"}
+                  </button>
                 </div>
+
                 <h3 class="font-heading text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
                   ${escapeHtml(ch.title)}
                 </h3>
 
-                ${displayQuizScore ? `
-                  <div class="pt-1 flex flex-wrap items-center gap-1.5 text-xs">
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-semibold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800">
-                      ทดสอบล่าสุด ${escapeHtml(displayQuizScore)}
-                    </span>
-                    ${bestQuizScore && bestQuizScore !== displayQuizScore ? `
-                      <span class="text-slate-500 dark:text-slate-400">(สูงสุด ${escapeHtml(bestQuizScore)})</span>
-                    ` : ""}
-                  </div>
-                ` : ""}
+                <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
+                  <div class="h-full ${theme.accentBg} transition-all duration-200" style="width: ${summary.percent}%"></div>
+                </div>
 
-                <div data-chapter-progress-slot="${escapeHtml(ch.chapterKey)}" class="pt-1"></div>
+                <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  สื่อ ${summary.viewedCount}/${summary.totalMaterials} • การ์ดจำได้ ${summary.knownCount}/${summary.totalFlashcards} • ควิซล่าสุด ${escapeHtml(summary.latestQuizText)}
+                </p>
               </div>
 
               <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -864,6 +1032,25 @@ function renderCourseView(viewContainer, courseKey) {
         }).join("")}
       </div>
     `;
+
+    dynEl.querySelectorAll("[data-pin-chapter-key]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const chKey = btn.getAttribute("data-pin-chapter-key");
+        const chIdx = Number.parseInt(btn.getAttribute("data-pin-chapter-index") || "0", 10);
+        const targetCh = chapters.find((c) => c.chapterKey === chKey);
+        if (!targetCh || typeof store.togglePinChapter !== "function") return;
+
+        store.togglePinChapter({
+          chapterKey: targetCh.chapterKey,
+          courseKey,
+          chapterIndex: chIdx,
+          title: targetCh.title,
+          subject: targetCh.subject || courseTitle,
+          grade: targetCh.grade || ""
+        });
+        updateCourseDynamicArea();
+      });
+    });
   }
 
   updateCourseDynamicArea();
@@ -925,13 +1112,23 @@ function renderChapterView(viewContainer, params) {
   if (tab === "flashcards" && chapterFlashcards.length === 0) activeTab = "materials";
   if (tab === "quiz" && chapterQuizzes.length === 0) activeTab = "materials";
 
-  store.set("lastVisited", {
-    courseKey,
-    chapterKey: chapter.chapterKey,
-    chapterIndex,
-    tab: activeTab,
-    at: Date.now()
-  });
+  if (typeof store.setLastVisited === "function") {
+    store.setLastVisited({
+      courseKey,
+      chapterKey: chapter.chapterKey,
+      chapterIndex,
+      tab: activeTab,
+      at: Date.now()
+    });
+  } else {
+    store.set("lastVisited", {
+      courseKey,
+      chapterKey: chapter.chapterKey,
+      chapterIndex,
+      tab: activeTab,
+      at: Date.now()
+    });
+  }
 
   const tabDefinitions = [
     {
@@ -1064,6 +1261,187 @@ function renderChapterView(viewContainer, params) {
           router.navigate(`/course/${encodeURIComponent(courseKey)}/chapter/${chapterIndex}/materials`);
         }
       }
+    });
+  }
+}
+
+function renderSavedView(viewContainer) {
+  const courses = getCourses();
+  const pinnedList = typeof store.getPinnedChapters === "function"
+    ? store.getPinnedChapters()
+    : (store.get("pinned", []) || []);
+  const lastVisited = typeof store.getLastVisited === "function"
+    ? store.getLastVisited()
+    : store.get("lastVisited", null);
+
+  let continueBlockHtml = `<p class="text-sm text-slate-500 dark:text-slate-400">ยังไม่มีบทเรียนที่เรียนค้างไว้</p>`;
+  if (lastVisited && lastVisited.courseKey) {
+    const targetCourse = courses.find((c) => c.courseKey === lastVisited.courseKey);
+    const chapters = getChapters(lastVisited.courseKey);
+    const chIdx = typeof lastVisited.chapterIndex === "number" && chapters[lastVisited.chapterIndex]
+      ? lastVisited.chapterIndex
+      : 0;
+    const targetChapter = chapters[chIdx] || chapters[0];
+    const theme = getCourseTheme(lastVisited.courseKey);
+    const relTime = formatRelativeThaiTime(lastVisited.at);
+    const resumeHref = targetChapter
+      ? `#/course/${encodeURIComponent(lastVisited.courseKey)}/chapter/${chIdx}/${lastVisited.tab || "materials"}`
+      : `#/course/${encodeURIComponent(lastVisited.courseKey)}`;
+
+    continueBlockHtml = `
+      <div class="rounded-2xl border ${theme.accentBorder} bg-slate-50 dark:bg-slate-950 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1">
+          <p class="font-heading text-base font-bold text-slate-900 dark:text-slate-100">
+            ${escapeHtml(targetCourse?.subject || lastVisited.courseKey)}
+            ${targetChapter ? `— ${escapeHtml(targetChapter.title)}` : ""}
+          </p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            ${relTime ? `เข้าชมล่าสุด: ${escapeHtml(relTime)}` : ""}
+          </p>
+        </div>
+        <a href="${resumeHref}"
+           class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold ${theme.accentBg}">
+          เรียนต่อ
+        </a>
+      </div>
+    `;
+  }
+
+  const pinnedBlockHtml = pinnedList.length === 0
+    ? `<p class="text-sm text-slate-500 dark:text-slate-400">ยังไม่มีบทที่ปักหมุดไว้ กดปุ่ม "ปักหมุด" บนการ์ดบทในหน้าวิชาเพื่อเก็บไว้ทบทวน</p>`
+    : `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        ${pinnedList.map((pin) => {
+          const theme = getCourseTheme(pin.courseKey);
+          const summary = getChapterProgressSummary(pin.courseKey, pin.chapterKey);
+          const chHref = `#/course/${encodeURIComponent(pin.courseKey)}/chapter/${pin.chapterIndex || 0}/materials`;
+          return `
+            <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 flex flex-col justify-between gap-3">
+              <div class="space-y-1">
+                <span class="text-xs font-semibold ${theme.accentText}">${escapeHtml(pin.subject || pin.courseKey)} • ${summary.percent}%</span>
+                <h4 class="font-heading text-base font-bold text-slate-900 dark:text-slate-100">${escapeHtml(pin.title || pin.chapterKey)}</h4>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                  สื่อ ${summary.viewedCount}/${summary.totalMaterials} • การ์ด ${summary.knownCount}/${summary.totalFlashcards} • ควิซ ${escapeHtml(summary.latestQuizText)}
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <a href="${chHref}" class="flex-1 inline-flex items-center justify-center min-h-11 px-3 rounded-xl text-sm font-semibold ${theme.accentBg}">เปิดบทเรียน</a>
+                <button type="button" data-unpin-key="${escapeHtml(pin.chapterKey)}"
+                        class="min-h-11 px-3 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                  เอาออก
+                </button>
+              </div>
+            </article>
+          `;
+        }).join("")}
+      </div>
+    `;
+
+  viewContainer.innerHTML = `
+    ${renderBreadcrumb([{ label: "หน้าแรก", href: "#/" }, { label: "บันทึก" }])}
+
+    <div class="space-y-6">
+      <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
+        <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">เรียนค้างไว้</h2>
+        ${continueBlockHtml}
+      </section>
+
+      <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
+        <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">บทที่ปักหมุด (${pinnedList.length})</h2>
+        ${pinnedBlockHtml}
+      </section>
+
+      <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
+        <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">ย้ายข้อมูลความก้าวหน้าและรีเซ็ต</h2>
+        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+          ส่งออกเป็นไฟล์ JSON ขนาดเล็กเพื่อนำไปนำเข้าบนอุปกรณ์อื่นได้โดยไม่ต้องเข้าสู่ระบบ
+        </p>
+
+        <div class="flex flex-wrap items-center gap-2.5 pt-1">
+          <button id="btnExportProgress" type="button"
+                  class="min-h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+            ส่งออก JSON
+          </button>
+
+          <label class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition">
+            <span>นำเข้า JSON</span>
+            <input id="inputImportProgressFile" type="file" accept="application/json,.json" class="sr-only" />
+          </label>
+
+          <button id="btnResetProgress" type="button"
+                  class="min-h-11 px-4 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-sm font-semibold hover:bg-rose-100 dark:hover:bg-rose-900/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400">
+            ล้างความก้าวหน้า
+          </button>
+        </div>
+      </section>
+    </div>
+  `;
+
+  viewContainer.querySelectorAll("[data-unpin-key]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const chKey = btn.getAttribute("data-unpin-key");
+      const target = pinnedList.find((p) => p.chapterKey === chKey);
+      if (target && typeof store.togglePinChapter === "function") {
+        store.togglePinChapter(target);
+        renderSavedView(viewContainer);
+      }
+    });
+  });
+
+  const exportBtn = document.getElementById("btnExportProgress");
+  if (exportBtn && typeof store.exportProgress === "function") {
+    exportBtn.addEventListener("click", () => {
+      const payload = store.exportProgress();
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `socialhub-progress-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      if (typeof toastManager !== "undefined") {
+        toastManager.show({ message: "ส่งออกไฟล์ความก้าวหน้าแล้ว", durationMs: 2500 });
+      }
+    });
+  }
+
+  const importInput = document.getElementById("inputImportProgressFile");
+  if (importInput && typeof store.importProgress === "function") {
+    importInput.addEventListener("change", (e) => {
+      const file = e.target?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          store.importProgress(String(reader.result || ""));
+          if (typeof toastManager !== "undefined") {
+            toastManager.show({ message: "นำเข้าความก้าวหน้าเรียบร้อยแล้ว", durationMs: 3000 });
+          }
+          renderSavedView(viewContainer);
+          renderDesktopSidebar(router.getCurrentRoute());
+        } catch (err) {
+          alert("ไม่สามารถนำเข้าไฟล์ได้: " + (err?.message || "ไฟล์ไม่ถูกต้อง"));
+        } finally {
+          importInput.value = "";
+        }
+      };
+      reader.readAsText(file, "utf-8");
+    });
+  }
+
+  const resetBtn = document.getElementById("btnResetProgress");
+  if (resetBtn && typeof store.resetProgress === "function") {
+    resetBtn.addEventListener("click", () => {
+      const confirmed = window.confirm("ยืนยันที่จะล้างความก้าวหน้าทั้งหมด (สื่อที่เปิดดู Flashcard คะแนนควิซ และบทที่ปักหมุด) หรือไม่?");
+      if (!confirmed) return;
+      store.resetProgress();
+      if (typeof toastManager !== "undefined") {
+        toastManager.show({ message: "ล้างความก้าวหน้าทั้งหมดแล้ว", durationMs: 2500 });
+      }
+      renderSavedView(viewContainer);
+      renderDesktopSidebar(router.getCurrentRoute());
     });
   }
 }
@@ -1235,6 +1613,11 @@ function executeRouteRender() {
     return;
   }
 
+  if (route.name === "saved") {
+    renderSavedView(viewContainer);
+    return;
+  }
+
   if (route.name === "search") {
     renderSearchView(viewContainer, route.query);
     return;
@@ -1276,7 +1659,7 @@ function handleRouterChange() {
 }
 
 // ==========================================
-// 6. Event Listeners (Bundle Update / Offline / Init)
+// 7. Event Listeners (Bundle Update / Offline / Init)
 // ==========================================
 window.addEventListener("bundle:updated", () => {
   toastManager.show({
