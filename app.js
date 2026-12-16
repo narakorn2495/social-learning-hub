@@ -324,11 +324,15 @@ function matchChapterKey(item, chapterKey) {
   return itemChapter === chapterKey;
 }
 
+function getFlashcards(chapterKey) {
+  const cards = currentBundle?.flashcards || [];
+  return cards.filter((c) => matchChapterKey(c, chapterKey));
+}
+
 function getQuizzes(chapterKey) {
   const quizzes = currentBundle?.quizzes || [];
   return quizzes.filter((q) => matchChapterKey(q, chapterKey));
 }
-
 function searchMaterialsInMemory(rawQuery, materialsList = null) {
   const normQuery = normalizeSearchText(rawQuery);
   if (!normQuery) return [];
