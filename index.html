@@ -30,25 +30,13 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
 
-  <!-- Preconnect & Fonts -->
+  <!-- Preconnect & 2 Primary Fonts (display=swap) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Noto+Sans+Thai:wght@500;600;700&display=swap" rel="stylesheet" />
 
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: "class",
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['"IBM Plex Sans Thai"', '"Noto Sans Thai"', 'system-ui', 'sans-serif'],
-            heading: ['"Noto Sans Thai"', '"IBM Plex Sans Thai"', 'system-ui', 'sans-serif']
-          }
-        }
-      }
-    };
-  </script>
+  <!-- Built Tailwind + Design Tokens CSS -->
+  <link rel="stylesheet" href="./dist/styles.css" />
 
   <script>
     (function applyInitialTheme() {
@@ -75,7 +63,7 @@
   <script defer src="./router.js"></script>
   <script defer src="./app.js"></script>
 </head>
-<body class="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-600 selection:text-white">
+<body class="min-h-screen font-sans antialiased selection:bg-blue-600 selection:text-white">
   <a href="#routerView"
      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-blue-600 focus:text-white focus:font-semibold focus:outline-none focus:ring-2 focus:ring-white">
     ข้ามไปยังเนื้อหาหลัก
