@@ -10,6 +10,7 @@
   const EN_INDEX_MAP = { "a": 0, "b": 1, "c": 2, "d": 3, "e": 4, "f": 5 };
 
   let mountEl = null;
+  let bypassLeaveGuardOnce = false;
 
   let quizSession = {
     courseKey: "",
@@ -147,6 +148,20 @@
   function hasInProgressAttempt() {
     if (quizSession.isFinished || quizSession.activeQuestions.length === 0) return false;
     return Object.keys(quizSession.answersByIndex).length > 0;
+  }
+
+  function confirmLeaveIfInProgress(onProceed) {
+    if (!hasInProgressAttempt() || bypassLeaveGuardOnce) {
+      bypassLeaveGuardOnce = false;
+      onProceed();
+      return;
+    }
+
+    const ok = global.confirm("คุณกำลังทำแบบทดสอบค้างอยู่ หากออกตอนนี้คำตอบในรอบนี้จะหายไป ยืนยันที่จะออกหรือไม่?");
+    if (ok) {
+      bypassLeaveGuardOnce = true;
+      onProceed();
+    }
   }
 
   function readBestMap() {
@@ -378,7 +393,7 @@
 
         wrongItems.push({
           qIndex: idx,
-          question,
+          question: q,
           correctText: correctChoice ? correctChoice.text : "",
           selectedText: selectedChoice ? selectedChoice.text : "ไม่ได้ตอบ",
           explanation: getQuestionExplanation(q),
@@ -594,6 +609,7 @@
     mountEl = containerEl;
     if (!mountEl) return;
 
+    bypassLeaveGuardOnce = false;
     quizSession = {
       courseKey,
       chapterIndex,
@@ -626,6 +642,7 @@
   global.quizController = {
     mount,
     unmount,
-    hasInProgressAttempt
+    hasInProgressAttempt,
+    confirmLeaveIfInProgress
   };
 })(window);
