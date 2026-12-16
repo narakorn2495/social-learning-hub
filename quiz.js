@@ -353,7 +353,7 @@
       `;
     },
 
-    // โครงสำหรับคำถามแบบถูก/ผิด (TF) ในอนาคต
+    // โครงสำหรับคำถามแบบถูก/ผิด (TF) ในอนาคต — เพิ่ม logic การเรนเดอร์ที่นี่ได้โดยไม่รื้อโครงสร้างหลัก
     tf: function renderTrueFalseQuestion(question, qIdx, theme) {
       return questionRenderers.mcq(question, qIdx, theme);
     }
