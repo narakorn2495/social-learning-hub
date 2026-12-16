@@ -414,7 +414,6 @@ function getChapterProgressSummary(courseKey, chapterKey) {
         : `${qRecord.score}/${qRecord.total}`)
     : "-";
 
-  // คำนวณเปอร์เซ็นต์ความก้าวหน้าของบทจากองค์ประกอบที่มีอยู่จริง
   const ratios = [];
   if (materials.length > 0) ratios.push(viewedCount / materials.length);
   if (flashcards.length > 0) ratios.push(knownCount / flashcards.length);
@@ -494,6 +493,10 @@ function markMaterialViewedAndOpen(file, containerEl = null) {
 function renderFileCard(file, options = {}) {
   const { highlightQuery = "", courseKey = "" } = options;
   const theme = getCourseTheme(courseKey || file.course_folder);
+  if (typeof loadLawFontIfNeeded === "function") {
+    loadLawFontIfNeeded(theme.skin);
+  }
+
   const fType = file.fileType || file.category || "other";
   const viewedMap = typeof store.getViewedMaterials === "function"
     ? store.getViewedMaterials()
@@ -508,11 +511,12 @@ function renderFileCard(file, options = {}) {
     : "";
 
   return `
-    <article data-material-id="${escapeHtml(matKey)}"
+    <article data-course="${escapeHtml(theme.skin)}"
+             data-material-id="${escapeHtml(matKey)}"
              class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-3.5 transition hover:border-slate-300 dark:hover:border-slate-700">
       <div class="space-y-2">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border ${theme.accentSoftBg}">
+          <div class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border sh-soft-accent">
             <span aria-hidden="true">${getFileTypeIcon(fType)}</span>
             <span>${categoryHtml}</span>
           </div>
@@ -538,7 +542,7 @@ function renderFileCard(file, options = {}) {
       <div class="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
         <button type="button"
                 data-preview-trigger="${escapeHtml(matKey)}"
-                class="flex-1 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-semibold ${theme.accentBg} transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+                class="flex-1 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-semibold sh-btn-accent transition focus-visible:outline-none focus-visible:ring-2 sh-ring">
           ดู
         </button>
 
@@ -590,10 +594,10 @@ function renderDesktopSidebar(activeRoute) {
     const isCourseActive = activeRoute?.params?.courseKey === course.courseKey;
 
     return `
-      <div class="space-y-1.5">
+      <div data-course="${escapeHtml(theme.skin)}" class="space-y-1.5">
         <a href="#/course/${encodeURIComponent(course.courseKey)}"
-           class="flex items-center justify-between min-h-11 px-3 py-2 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
-             isCourseActive ? theme.accentSoftBg : "border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200"
+           class="flex items-center justify-between min-h-11 px-3 py-2 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+             isCourseActive ? "sh-soft-accent" : "border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200"
            }">
           <span class="truncate">${escapeHtml(course.subject || course.courseKey)} ${course.grade ? `(${escapeHtml(course.grade)})` : ""}</span>
           <span class="text-xs opacity-75">${chapters.length} บท</span>
@@ -605,9 +609,9 @@ function renderDesktopSidebar(activeRoute) {
             return `
               <li>
                 <a href="#/course/${encodeURIComponent(course.courseKey)}/chapter/${idx}/${tab}"
-                   class="flex items-center min-h-11 px-3 py-1.5 rounded-xl text-sm transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
+                   class="flex items-center min-h-11 px-3 py-1.5 rounded-xl text-sm transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                      isChActive
-                       ? `${theme.accentBg} font-medium`
+                       ? "sh-btn-accent font-medium"
                        : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
                    }">
                   <span class="truncate">${idx + 1}. ${escapeHtml(ch.title)}</span>
@@ -677,10 +681,10 @@ function renderHomeView(viewContainer) {
       : `#/course/${encodeURIComponent(lastVisited.courseKey)}`;
 
     continueCardHtml = `
-      <section aria-label="เรียนต่อจากที่ค้างไว้" class="rounded-2xl border-2 ${theme.accentBorder} bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+      <section data-course="${escapeHtml(theme.skin)}" aria-label="เรียนต่อจากที่ค้างไว้" class="rounded-2xl border-2 sh-border-accent bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
         <div class="space-y-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full border ${theme.accentSoftBg}">
+            <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full border sh-soft-accent">
               เรียนต่อ
             </span>
             ${relTime ? `<span class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(relTime)}</span>` : ""}
@@ -694,7 +698,7 @@ function renderHomeView(viewContainer) {
           </p>
         </div>
         <a href="${resumeHref}"
-           class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold ${theme.accentBg} transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+           class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold sh-btn-accent transition focus-visible:outline-none focus-visible:ring-2 sh-ring">
           เรียนต่อเลย
         </a>
       </section>
@@ -718,7 +722,8 @@ function renderHomeView(viewContainer) {
             const href = `#/course/${encodeURIComponent(pin.courseKey)}/chapter/${pin.chapterIndex || 0}/quiz`;
             return `
               <a href="${href}"
-                 class="block rounded-2xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 p-4 space-y-2 hover:border-amber-400 transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+                 data-course="${escapeHtml(theme.skin)}"
+                 class="block rounded-2xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 p-4 space-y-2 hover:border-amber-400 transition focus-visible:outline-none focus-visible:ring-2 sh-ring">
                 <div class="flex items-center justify-between gap-2 text-xs">
                   <span class="font-semibold text-amber-800 dark:text-amber-300">📌 ${escapeHtml(pin.subject || pin.courseKey)}</span>
                   <span class="font-bold text-slate-700 dark:text-slate-300">${summary.percent}%</span>
@@ -765,9 +770,10 @@ function renderHomeView(viewContainer) {
             const overallPct = getCourseOverallPercent(c.courseKey);
             return `
               <a href="#/course/${encodeURIComponent(c.courseKey)}"
-                 class="group block rounded-2xl border-2 ${theme.accentBorder} bg-white dark:bg-slate-900 p-5 space-y-3 hover:shadow-md transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+                 data-course="${escapeHtml(theme.skin)}"
+                 class="group block rounded-2xl border-2 sh-border-accent bg-white dark:bg-slate-900 p-5 space-y-3 hover:shadow-md transition focus-visible:outline-none focus-visible:ring-2 sh-ring">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="inline-block text-xs font-semibold px-2.5 py-1 rounded-full border ${theme.accentSoftBg}">
+                  <span class="inline-block text-xs font-semibold px-2.5 py-1 rounded-full border sh-soft-accent">
                     ${escapeHtml(c.grade || "มัธยมศึกษา")}
                   </span>
                   <span class="text-xs font-bold text-slate-800 dark:text-slate-200">${overallPct}%</span>
@@ -776,7 +782,7 @@ function renderHomeView(viewContainer) {
                   ${escapeHtml(c.subject || c.courseKey)}
                 </h3>
                 <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
-                  <div class="h-full ${theme.accentBg} transition-all duration-200" style="width: ${overallPct}%"></div>
+                  <div class="h-full sh-btn-accent transition-all duration-200" style="width: ${overallPct}%"></div>
                 </div>
                 <p class="text-sm text-slate-600 dark:text-slate-400">
                   ${c.chapterCount} บทเรียน • ${c.materialCount} สื่อ
@@ -829,6 +835,9 @@ function renderCourseView(viewContainer, courseKey) {
   const chapters = getChapters(courseKey);
   const allCourseMaterials = getMaterials(courseKey, "all");
   const theme = getCourseTheme(courseKey);
+  if (typeof loadLawFontIfNeeded === "function") {
+    loadLawFontIfNeeded(theme.skin);
+  }
   const courseTitle = chapters[0]?.subject || allCourseMaterials[0]?.subject || courseKey;
 
   if (!allCourseMaterials.length && !chapters.length) {
@@ -863,10 +872,10 @@ function renderCourseView(viewContainer, courseKey) {
       { label: courseTitle }
     ])}
 
-    <div class="space-y-6">
+    <div data-course="${escapeHtml(theme.skin)}" class="space-y-6">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full border ${theme.accentSoftBg}">
+          <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full border sh-soft-accent">
             ${escapeHtml(chapters[0]?.grade || allCourseMaterials[0]?.grade || "")} • ความก้าวหน้ารวม ${courseOverallPct}%
           </span>
           <h2 class="font-heading text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
@@ -880,16 +889,16 @@ function renderCourseView(viewContainer, courseKey) {
         <div class="flex flex-col sm:flex-row gap-3">
           <input id="courseLocalSearch" type="search" value="${escapeHtml(filterState.courseKeyword)}"
                  placeholder="ค้นหาชื่อไฟล์ บทเรียน หรือป้ายกำกับในวิชานี้..."
-                 class="flex-1 min-h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${theme.ring}" />
+                 class="flex-1 min-h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 sh-ring" />
 
           <div class="flex flex-wrap gap-1.5" role="group" aria-label="กรองตามประเภทไฟล์">
             ${fileTypeOptions.map((opt) => {
               const active = filterState.courseFileType === opt.key;
               return `
                 <button type="button" data-filetype-btn="${opt.key}"
-                        class="min-h-11 px-3.5 rounded-xl text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
+                        class="min-h-11 px-3.5 rounded-xl text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                           active
-                            ? `${theme.accentBg} border-transparent`
+                            ? "sh-btn-accent border-transparent"
                             : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                         }">
                   ${opt.label}
@@ -902,9 +911,9 @@ function renderCourseView(viewContainer, courseKey) {
         ${actualCategories.length > 0 ? `
           <div class="flex items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="กรองตามหมวดหมู่">
             <button type="button" data-category-chip="all"
-                    class="shrink-0 min-h-11 px-3.5 rounded-full text-xs sm:text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
+                    class="shrink-0 min-h-11 px-3.5 rounded-full text-xs sm:text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                       filterState.courseCategory === "all"
-                        ? theme.accentSoftBg + " font-semibold"
+                        ? "sh-soft-accent font-semibold"
                         : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                     }">
               ทุกหมวด
@@ -913,9 +922,9 @@ function renderCourseView(viewContainer, courseKey) {
               const active = filterState.courseCategory === cat;
               return `
                 <button type="button" data-category-chip="${escapeHtml(cat)}"
-                        class="shrink-0 min-h-11 px-3.5 rounded-full text-xs sm:text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
+                        class="shrink-0 min-h-11 px-3.5 rounded-full text-xs sm:text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                           active
-                            ? theme.accentSoftBg + " font-semibold"
+                            ? "sh-soft-accent font-semibold"
                             : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                         }">
                   ${escapeHtml(cat)}
@@ -986,12 +995,12 @@ function renderCourseView(viewContainer, courseKey) {
           return `
             <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col justify-between gap-4">
               <div class="space-y-2">
-                <div class="flex items-center justify-between gap-2 text-xs font-semibold ${theme.accentText}">
+                <div class="flex items-center justify-between gap-2 text-xs font-semibold sh-text-accent">
                   <span>บทที่ ${idx + 1} • ${summary.percent}%</span>
                   <button type="button"
                           data-pin-chapter-key="${escapeHtml(ch.chapterKey)}"
                           data-pin-chapter-index="${idx}"
-                          class="min-h-11 px-3 rounded-xl border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
+                          class="min-h-11 px-3 rounded-xl border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                             isPinned
                               ? "border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200"
                               : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -1005,7 +1014,7 @@ function renderCourseView(viewContainer, courseKey) {
                 </h3>
 
                 <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
-                  <div class="h-full ${theme.accentBg} transition-all duration-200" style="width: ${summary.percent}%"></div>
+                  <div class="h-full sh-btn-accent transition-all duration-200" style="width: ${summary.percent}%"></div>
                 </div>
 
                 <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -1015,7 +1024,7 @@ function renderCourseView(viewContainer, courseKey) {
 
               <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/materials"
-                   class="flex-1 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-semibold ${theme.accentBg} transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+                   class="flex-1 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-semibold sh-btn-accent transition focus-visible:outline-none focus-visible:ring-2 sh-ring">
                   เข้าสู่บทเรียน
                 </a>
                 <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/flashcards"
@@ -1086,6 +1095,9 @@ function renderChapterView(viewContainer, params) {
   const chapters = getChapters(courseKey);
   const chapter = chapters[chapterIndex];
   const theme = getCourseTheme(courseKey);
+  if (typeof loadLawFontIfNeeded === "function") {
+    loadLawFontIfNeeded(theme.skin);
+  }
 
   if (!chapter) {
     viewContainer.innerHTML = `
@@ -1172,9 +1184,9 @@ function renderChapterView(viewContainer, params) {
           const href = `#/course/${encodeURIComponent(courseKey)}/chapter/${chapterIndex}/${t.key}`;
           return `
             <a href="${href}" role="tab" aria-selected="${isCurrent}"
-               class="shrink-0 inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
+               class="shrink-0 inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                  isCurrent
-                   ? `${theme.accentBg} border-transparent`
+                   ? "sh-btn-accent border-transparent"
                    : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                }">
               <span>${escapeHtml(t.label)}</span>
@@ -1218,9 +1230,9 @@ function renderChapterView(viewContainer, params) {
       { label: chapter.title }
     ])}
 
-    <section class="space-y-4">
+    <section data-course="${escapeHtml(theme.skin)}" class="space-y-4">
       <div>
-        <span class="text-xs font-semibold ${theme.accentText}">บทที่ ${chapterIndex + 1}</span>
+        <span class="text-xs font-semibold sh-text-accent">บทที่ ${chapterIndex + 1}</span>
         <h2 class="font-heading text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
           ${escapeHtml(chapter.title)}
         </h2>
@@ -1289,7 +1301,7 @@ function renderSavedView(viewContainer) {
       : `#/course/${encodeURIComponent(lastVisited.courseKey)}`;
 
     continueBlockHtml = `
-      <div class="rounded-2xl border ${theme.accentBorder} bg-slate-50 dark:bg-slate-950 p-4 flex flex-wrap items-center justify-between gap-3">
+      <div data-course="${escapeHtml(theme.skin)}" class="rounded-2xl border sh-border-accent bg-slate-50 dark:bg-slate-950 p-4 flex flex-wrap items-center justify-between gap-3">
         <div class="space-y-1">
           <p class="font-heading text-base font-bold text-slate-900 dark:text-slate-100">
             ${escapeHtml(targetCourse?.subject || lastVisited.courseKey)}
@@ -1300,7 +1312,7 @@ function renderSavedView(viewContainer) {
           </p>
         </div>
         <a href="${resumeHref}"
-           class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold ${theme.accentBg}">
+           class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold sh-btn-accent">
           เรียนต่อ
         </a>
       </div>
@@ -1316,16 +1328,16 @@ function renderSavedView(viewContainer) {
           const summary = getChapterProgressSummary(pin.courseKey, pin.chapterKey);
           const chHref = `#/course/${encodeURIComponent(pin.courseKey)}/chapter/${pin.chapterIndex || 0}/materials`;
           return `
-            <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 flex flex-col justify-between gap-3">
+            <article data-course="${escapeHtml(theme.skin)}" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 flex flex-col justify-between gap-3">
               <div class="space-y-1">
-                <span class="text-xs font-semibold ${theme.accentText}">${escapeHtml(pin.subject || pin.courseKey)} • ${summary.percent}%</span>
+                <span class="text-xs font-semibold sh-text-accent">${escapeHtml(pin.subject || pin.courseKey)} • ${summary.percent}%</span>
                 <h4 class="font-heading text-base font-bold text-slate-900 dark:text-slate-100">${escapeHtml(pin.title || pin.chapterKey)}</h4>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
                   สื่อ ${summary.viewedCount}/${summary.totalMaterials} • การ์ด ${summary.knownCount}/${summary.totalFlashcards} • ควิซ ${escapeHtml(summary.latestQuizText)}
                 </p>
               </div>
               <div class="flex items-center gap-2">
-                <a href="${chHref}" class="flex-1 inline-flex items-center justify-center min-h-11 px-3 rounded-xl text-sm font-semibold ${theme.accentBg}">เปิดบทเรียน</a>
+                <a href="${chHref}" class="flex-1 inline-flex items-center justify-center min-h-11 px-3 rounded-xl text-sm font-semibold sh-btn-accent">เปิดบทเรียน</a>
                 <button type="button" data-unpin-key="${escapeHtml(pin.chapterKey)}"
                         class="min-h-11 px-3 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
                   เอาออก
@@ -1518,9 +1530,9 @@ function renderSearchView(viewContainer, queryObj) {
       ${[...groupedByCourse.values()].map((group) => {
         const theme = getCourseTheme(group.courseKey);
         return `
-          <div class="space-y-3">
+          <div data-course="${escapeHtml(theme.skin)}" class="space-y-3">
             <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
-              <h3 class="font-heading text-base sm:text-lg font-bold ${theme.accentText}">
+              <h3 class="font-heading text-base sm:text-lg font-bold sh-text-accent">
                 ${escapeHtml(group.subject)} ${group.grade ? `(${escapeHtml(group.grade)})` : ""}
               </h3>
               <span class="text-xs text-slate-500 dark:text-slate-400">${group.items.length} รายการ</span>
