@@ -4,7 +4,33 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>คลังสื่อการเรียนรู้สังคมศึกษา — Social Studies Hub</title>
+  <meta name="description" content="คลังสื่อการเรียนรู้รายวิชาสังคมศึกษา รวมใบความรู้ วิดีโอ ภาพ Flashcard และแบบทดสอบทบทวนบทเรียน" />
+  <meta name="theme-color" content="#2563eb" />
 
+  <!-- Open Graph / LINE / Facebook Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="th_TH" />
+  <meta property="og:site_name" content="Social Studies Hub" />
+  <meta property="og:title" content="คลังสื่อการเรียนรู้สังคมศึกษา — Social Studies Hub" />
+  <meta property="og:description" content="รวมใบความรู้ วิดีโอ อินโฟกราฟิก Flashcard ทบทวนคำศัพท์ และแบบทดสอบพร้อมเฉลย" />
+  <meta property="og:image" content="./og-cover.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="ภาพปกคลังสื่อการเรียนรู้สังคมศึกษา Social Studies Hub" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="คลังสื่อการเรียนรู้สังคมศึกษา — Social Studies Hub" />
+  <meta name="twitter:description" content="รวมใบความรู้ วิดีโอ อินโฟกราฟิก Flashcard ทบทวนคำศัพท์ และแบบทดสอบพร้อมเฉลย" />
+  <meta name="twitter:image" content="./og-cover.png" />
+
+  <!-- PWA Manifest & Icons -->
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
+
+  <!-- Preconnect & Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Noto+Sans+Thai:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -38,26 +64,42 @@
       } catch (e) {}
     })();
   </script>
+
+  <!-- โหลดสคริปต์แบบ defer -->
+  <script defer src="./config.js"></script>
+  <script defer src="./store.js"></script>
+  <script defer src="./ui.js"></script>
+  <script defer src="./preview.js"></script>
+  <script defer src="./flashcard.js"></script>
+  <script defer src="./quiz.js"></script>
+  <script defer src="./router.js"></script>
+  <script defer src="./app.js"></script>
 </head>
 <body class="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-600 selection:text-white">
+  <a href="#routerView"
+     class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-blue-600 focus:text-white focus:font-semibold focus:outline-none focus:ring-2 focus:ring-white">
+    ข้ามไปยังเนื้อหาหลัก
+  </a>
+
   <div id="appShell" class="min-h-screen flex flex-col">
     <!-- Top Header -->
     <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
-        <a href="#/" class="flex items-center gap-2.5 min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl px-1">
-          <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-blue-600 text-white font-heading font-bold text-base">ส</span>
+        <a href="#/" aria-label="หน้าแรก Social Studies Hub"
+           class="flex items-center gap-2.5 min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl px-1">
+          <span aria-hidden="true" class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-blue-600 text-white font-heading font-bold text-base">ส</span>
           <div class="leading-tight">
-            <span class="block font-heading font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100">Social Studies Hub</span>
-            <span class="hidden sm:block text-xs text-slate-500 dark:text-slate-400">คลังสื่อการเรียนรู้สังคมศึกษา</span>
+            <h1 class="font-heading font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100">Social Studies Hub</h1>
+            <p class="hidden sm:block text-xs text-slate-600 dark:text-slate-400">คลังสื่อการเรียนรู้สังคมศึกษา</p>
           </div>
         </a>
 
         <div class="flex items-center gap-2">
-          <button id="btnToggleTheme" type="button" aria-pressed="false"
-                  class="min-h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+          <button id="btnToggleTheme" type="button" aria-pressed="false" aria-label="สลับโหมดสีหน้าจอ"
+                  class="min-h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
             โหมดมืด
           </button>
-          <button id="btnRefresh" type="button"
+          <button id="btnRefresh" type="button" aria-label="รีเฟรชข้อมูลเนื้อหาล่าสุด"
                   class="min-h-11 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
             รีเฟรช
           </button>
@@ -68,32 +110,71 @@
     <!-- Main Content Layout -->
     <div class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-6 pb-24 lg:pb-10">
       <aside aria-label="สารบัญรายวิชาและบทเรียน" class="hidden lg:block">
-        <div id="desktopSidebar" class="sticky top-24 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 max-h-[calc(100vh-7rem)] overflow-y-auto"></div>
+        <div id="desktopSidebar" class="sticky top-24 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 max-h-[calc(100vh-7rem)] overflow-y-auto">
+          <div class="space-y-2 animate-pulse" aria-hidden="true">
+            <div class="h-10 rounded-xl bg-slate-200 dark:bg-slate-800"></div>
+            <div class="h-9 rounded-xl bg-slate-100 dark:bg-slate-800/60 ml-3"></div>
+            <div class="h-9 rounded-xl bg-slate-100 dark:bg-slate-800/60 ml-3"></div>
+          </div>
+        </div>
       </aside>
 
-      <main id="routerView" class="min-w-0 space-y-5"></main>
+      <main id="routerView" tabindex="-1" class="min-w-0 space-y-5 focus:outline-none">
+        <div class="space-y-4 animate-pulse" aria-busy="true" aria-label="กำลังโหลดเนื้อหา">
+          <div class="h-6 w-40 rounded-lg bg-slate-200 dark:bg-slate-800"></div>
+          <div class="h-28 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="h-36 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"></div>
+            <div class="h-36 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"></div>
+            <div class="h-36 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"></div>
+          </div>
+        </div>
+      </main>
     </div>
 
-    <div id="appFooterSlot" class="pb-20 lg:pb-4"></div>
+    <div id="appFooterSlot" class="pb-20 lg:pb-4 min-h-12"></div>
 
     <!-- Mobile / Tablet Bottom Navigation -->
     <nav aria-label="เมนูหลัก" class="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-2 py-1.5">
       <div class="max-w-lg mx-auto flex items-center justify-between gap-1">
-        <a id="navHome" href="#/" class="flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm">หน้าแรก</a>
-        <a id="navCourses" href="#/course/all" class="flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm">รายวิชา</a>
-        <a id="navSaved" href="#/saved" class="flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm">บันทึก</a>
-        <a id="navSearch" href="#/search" class="flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm">ค้นหา</a>
+        <a id="navHome" href="#/" class="flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">หน้าแรก</a>
+        <a id="navCourses" href="#/course/all" class="flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">รายวิชา</a>
+        <a id="navSaved" href="#/saved" class="flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">บันทึก</a>
+        <a id="navSearch" href="#/search" class="flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">ค้นหา</a>
       </div>
     </nav>
   </div>
 
-  <script src="config.js"></script>
-  <script src="store.js"></script>
-  <script src="ui.js"></script>
-  <script src="preview.js"></script>
-  <script src="flashcard.js"></script>
-  <script src="quiz.js"></script>
-  <script src="router.js"></script>
-  <script src="app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("./sw.js", { scope: "./" })
+          .then(function (reg) {
+            reg.addEventListener("updatefound", function () {
+              var newWorker = reg.installing;
+              if (!newWorker) return;
+              newWorker.addEventListener("statechange", function () {
+                if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+                  if (window.toastManager && typeof window.toastManager.show === "function") {
+                    window.toastManager.show({
+                      message: "มีเวอร์ชันแอปใหม่ · แตะเพื่อโหลดหน้าใหม่",
+                      actionLabel: "อัปเดต",
+                      durationMs: 12000,
+                      onAction: function () {
+                        newWorker.postMessage({ type: "SKIP_WAITING" });
+                        window.location.reload();
+                      }
+                    });
+                  }
+                }
+              });
+            });
+          })
+          .catch(function (err) {
+            console.warn("ลงทะเบียน Service Worker ไม่สำเร็จ:", err);
+          });
+      });
+    }
+  </script>
 </body>
 </html>
