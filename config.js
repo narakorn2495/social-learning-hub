@@ -30,11 +30,11 @@ const COURSE_THEME_MAP = {
   "02_กฎหมายที่ประชาชนควรรู้_ม4": {
     key: "02_กฎหมายที่ประชาชนควรรู้_ม4",
     shortName: "กฎหมาย ม.4",
-    accentBg: "bg-indigo-700 hover:bg-indigo-800 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white",
-    accentSoftBg: "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 border-indigo-200 dark:border-indigo-800",
-    accentBorder: "border-indigo-700 dark:border-indigo-400",
-    accentText: "text-indigo-700 dark:text-indigo-300",
-    ring: "focus-visible:ring-indigo-500"
+    accentBg: "bg-amber-500 hover:bg-amber-600 dark:bg-amber-400 dark:hover:bg-amber-300 text-slate-950",
+    accentSoftBg: "bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800",
+    accentBorder: "border-amber-500 dark:border-amber-400",
+    accentText: "text-amber-700 dark:text-amber-300",
+    ring: "focus-visible:ring-amber-500"
   },
   "03_เงินทองของมีค่า_ม6": {
     key: "03_เงินทองของมีค่า_ม6",
