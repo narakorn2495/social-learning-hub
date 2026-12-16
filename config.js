@@ -1,6 +1,5 @@
 /**
  * ศูนย์กลางการตั้งค่า Design Tokens, สีประจำวิชา และค่าคงที่ของระบบ
- * เพิ่มรายวิชาใหม่ในอนาคตได้โดยเพิ่ม key ใน COURSE_THEME_MAP
  */
 const APP_CONFIG = {
   appName: "คลังสื่อการเรียนรู้สังคมศึกษาฯ",
@@ -8,65 +7,102 @@ const APP_CONFIG = {
   defaultUserId: "guest",
   themeStorageKey: "socialhub:v1:theme",
   bundleCacheKey: "socialhub:v1:bundle",
-  bundleTtlMs: 30 * 60 * 1000, // 30 นาที
+  bundleTtlMs: 30 * 60 * 1000,
   searchDebounceMs: 200,
   gasWebAppUrl: "https://script.google.com/macros/s/AKfycbxikPSxFQLDFLEYYp2lOA41CGheNEv5iGTYIosUDJVY81tKzBAVf26px9CnlsBtMcUJ/exec"
 };
 
 /**
- * การแมป courseKey (หรือชื่อวิชา) -> ชุดสีประจำวิชา
- * ใช้เป็นสีเน้น (ปุ่ม, ขอบ, ป้าย, แถบเน้น) ไม่ใช้เป็นพื้นข้อความยาว
+ * เก็บเฉพาะ { key, shortName, skin: "social" | "law" | "finance" }
  */
 const COURSE_THEME_MAP = {
   "01_สังคมศึกษา_ม6": {
     key: "01_สังคมศึกษา_ม6",
     shortName: "สังคมศึกษา ม.6",
-    accentBg: "bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400 text-white",
-    accentSoftBg: "bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 border-blue-200 dark:border-blue-800",
-    accentBorder: "border-blue-600 dark:border-blue-400",
-    accentText: "text-blue-700 dark:text-blue-300",
-    ring: "focus-visible:ring-blue-500"
+    skin: "social"
   },
   "02_กฎหมายที่ประชาชนควรรู้_ม4": {
     key: "02_กฎหมายที่ประชาชนควรรู้_ม4",
     shortName: "กฎหมาย ม.4",
-    accentBg: "bg-amber-500 hover:bg-amber-600 dark:bg-amber-400 dark:hover:bg-amber-300 text-slate-950",
-    accentSoftBg: "bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800",
-    accentBorder: "border-amber-500 dark:border-amber-400",
-    accentText: "text-amber-700 dark:text-amber-300",
-    ring: "focus-visible:ring-amber-500"
+    skin: "law"
   },
   "03_เงินทองของมีค่า_ม6": {
     key: "03_เงินทองของมีค่า_ม6",
     shortName: "เงินทองของมีค่า ม.6",
-    accentBg: "bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white",
-    accentSoftBg: "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800",
-    accentBorder: "border-emerald-600 dark:border-emerald-400",
-    accentText: "text-emerald-700 dark:text-emerald-300",
-    ring: "focus-visible:ring-emerald-500"
+    skin: "finance"
   }
 };
 
 const DEFAULT_COURSE_THEME = {
   key: "default",
   shortName: "รายวิชา",
-  accentBg: "bg-slate-800 hover:bg-slate-900 dark:bg-slate-200 dark:hover:bg-white text-white dark:text-slate-900",
-  accentSoftBg: "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700",
-  accentBorder: "border-slate-600 dark:border-slate-400",
-  accentText: "text-slate-700 dark:text-slate-300",
-  ring: "focus-visible:ring-slate-500"
+  skin: "default"
 };
 
+function normalizeCourseLookupKey(str = "") {
+  return String(str)
+    .toLowerCase()
+    .replace(/\./g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /**
- * คืนค่าชุดสีประจำวิชาจาก courseKey (รองรับการเทียบแบบตรงและเทียบคำสำคัญ)
+ * จับวิชาด้วยเลขนำหน้าชื่อโฟลเดอร์ (01 / 02 / 03) เป็นหลัก
+ * ปรับชื่อให้เทียบได้ไม่ว่าจะมีจุดหรือไม่ (เช่น ม6 กับ ม.6)
+ * แล้วใช้คีย์เวิร์ดเป็นตัวสำรอง และคืนค่า default เมื่อไม่พบ
  */
 function getCourseTheme(courseKey = "") {
-  if (COURSE_THEME_MAP[courseKey]) {
-    return COURSE_THEME_MAP[courseKey];
+  const rawKey = String(courseKey || "").trim();
+  if (!rawKey) return DEFAULT_COURSE_THEME;
+
+  if (COURSE_THEME_MAP[rawKey]) {
+    return COURSE_THEME_MAP[rawKey];
   }
-  const lower = String(courseKey).toLowerCase();
-  if (lower.includes("สังคม")) return COURSE_THEME_MAP["01_สังคมศึกษา_ม6"];
-  if (lower.includes("กฎหมาย")) return COURSE_THEME_MAP["02_กฎหมายที่ประชาชนควรรู้_ม4"];
-  if (lower.includes("เงินทอง") || lower.includes("การเงิน")) return COURSE_THEME_MAP["03_เงินทองของมีค่า_ม6"];
+
+  const prefixMatch = rawKey.match(/^0?([1-3])(?:\b|[_-])?/);
+  if (prefixMatch) {
+    const num = prefixMatch[1];
+    if (num === "1") return COURSE_THEME_MAP["01_สังคมศึกษา_ม6"];
+    if (num === "2") return COURSE_THEME_MAP["02_กฎหมายที่ประชาชนควรรู้_ม4"];
+    if (num === "3") return COURSE_THEME_MAP["03_เงินทองของมีค่า_ม6"];
+  }
+
+  const normalizedInput = normalizeCourseLookupKey(rawKey);
+  const matchedEntry = Object.values(COURSE_THEME_MAP).find((item) => {
+    const normMapKey = normalizeCourseLookupKey(item.key);
+    const normShort = normalizeCourseLookupKey(item.shortName);
+    return normalizedInput === normMapKey || normalizedInput === normShort;
+  });
+  if (matchedEntry) return matchedEntry;
+
+  if (normalizedInput.includes("สังคม")) {
+    return COURSE_THEME_MAP["01_สังคมศึกษา_ม6"];
+  }
+  if (normalizedInput.includes("กฎหมาย")) {
+    return COURSE_THEME_MAP["02_กฎหมายที่ประชาชนควรรู้_ม4"];
+  }
+  if (normalizedInput.includes("เงินทอง") || normalizedInput.includes("การเงิน")) {
+    return COURSE_THEME_MAP["03_เงินทองของมีค่า_ม6"];
+  }
+
   return DEFAULT_COURSE_THEME;
+}
+
+let isLawFontInjected = false;
+
+function loadLawFontIfNeeded(skin) {
+  if (skin !== "law" || isLawFontInjected) return;
+  if (typeof document === "undefined") return;
+  if (document.getElementById("law-serif-font-link")) {
+    isLawFontInjected = true;
+    return;
+  }
+
+  const link = document.createElement("link");
+  link.id = "law-serif-font-link";
+  link.rel = "stylesheet";
+  link.href = "https://fonts.googleapis.com/css2?family=Noto+Serif+Thai:wght@500;600&display=swap";
+  document.head.appendChild(link);
+  isLawFontInjected = true;
 }
