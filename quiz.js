@@ -11,6 +11,7 @@
 
   let mountEl = null;
   let bypassLeaveGuardOnce = false;
+  let lastSavedAttemptSig = "";
 
   let quizSession = {
     courseKey: "",
@@ -24,6 +25,7 @@
     currentIndex: 0,
     isFinished: false,
     shuffleChoices: false,
+    settingsExpanded: false,
     theme: null,
     onReviewMaterial: null
   };
@@ -38,6 +40,23 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
+  }
+
+  function renderRich(text) {
+    if (typeof global.renderRich === "function") {
+      return global.renderRich(text);
+    }
+    const escaped = safeEscape(text);
+    const withKeywords = escaped.replace(/\*\*([^*\n]+?)\*\*/g, '<mark class="kt">$1</mark>');
+    return withKeywords.replace(/\r?\n/g, "<br>");
+  }
+
+  function prefersReducedMotion() {
+    try {
+      return Boolean(global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    } catch {
+      return false;
+    }
   }
 
   function safeTheme(courseKey) {
@@ -166,9 +185,15 @@
 
   function readBestMap() {
     try {
-      if (typeof global.store !== "undefined" && typeof global.store.get === "function") {
-        const map = global.store.get("quizBest", {});
-        return map && typeof map === "object" ? map : {};
+      if (typeof global.store !== "undefined") {
+        if (typeof global.store.getQuizBestMap === "function") {
+          const m = global.store.getQuizBestMap();
+          return m && typeof m === "object" ? m : {};
+        }
+        if (typeof global.store.get === "function") {
+          const map = global.store.get("quizBest", {});
+          return map && typeof map === "object" ? map : {};
+        }
       }
     } catch {
       // ข้าม
@@ -176,28 +201,51 @@
     return {};
   }
 
-  function saveQuizScoreToStore(score, total) {
-    if (!quizSession.chapterKey) return;
-    try {
-      if (typeof global.store !== "undefined" && typeof global.store.set === "function") {
-        const allBest = { ...readBestMap() };
-        const prev = allBest[quizSession.chapterKey] || null;
-        const prevBest = prev && typeof prev.score === "number" ? prev.score : 0;
-        const bestScore = Math.max(prevBest, score);
-        const now = Date.now();
+  function writeBestMap(nextMap) {
+    if (!global.store || typeof global.store.set !== "function") return;
+    global.store.set("quizBest", nextMap);
+  }
 
-        allBest[quizSession.chapterKey] = {
-          score: bestScore,
-          bestScore,
-          latestScore: score,
-          total,
-          at: now,
-          latestAt: now
-        };
-        global.store.set("quizBest", allBest);
-      }
+  function persistProgressSnapshot(isCompleteRound = false) {
+    if (!quizSession.chapterKey || !global.store || typeof global.store.set !== "function") return;
+
+    const total = quizSession.activeQuestions.length;
+    if (total === 0) return;
+
+    const answeredEntries = Object.entries(quizSession.answersByIndex);
+    const answeredCount = answeredEntries.length;
+    if (answeredCount === 0 && !isCompleteRound) return;
+
+    let correctCount = 0;
+    answeredEntries.forEach(([, rec]) => {
+      if (rec && rec.isCorrect) correctCount += 1;
+    });
+
+    const sig = `${quizSession.chapterKey}:${total}:${answeredCount}:${correctCount}:${isCompleteRound ? "done" : "prog"}`;
+    if (sig === lastSavedAttemptSig) return;
+    lastSavedAttemptSig = sig;
+
+    try {
+      const allBest = { ...readBestMap() };
+      const prev = allBest[quizSession.chapterKey] || null;
+      const prevBest = prev && typeof prev.score === "number" ? prev.score : 0;
+      const bestScore = Math.max(prevBest, correctCount);
+      const now = Date.now();
+
+      allBest[quizSession.chapterKey] = {
+        score: bestScore,
+        bestScore,
+        latestScore: correctCount,
+        total,
+        at: now,
+        latestAt: now,
+        inProgress: !isCompleteRound,
+        answeredCount,
+        currentIndex: quizSession.currentIndex
+      };
+      writeBestMap(allBest);
     } catch (err) {
-      console.warn("บันทึกคะแนน Quiz ลง store ไม่สำเร็จ:", err);
+      console.warn("บันทึกความก้าวหน้า Quiz ลง store ไม่สำเร็จ:", err);
     }
   }
 
@@ -209,9 +257,9 @@
         correctCount += 1;
       }
     }
-    saveQuizScoreToStore(correctCount, total);
+    persistProgressSnapshot(true);
     quizSession.isFinished = true;
-    render();
+    render({ scrollToFeedback: false });
   }
 
   function handleSelectChoice(choiceIdx) {
@@ -227,7 +275,8 @@
       isCorrect: Boolean(chosen.isCorrect)
     };
 
-    render();
+    persistProgressSnapshot(false);
+    render({ scrollToFeedback: true });
   }
 
   function handleNextQuestion() {
@@ -236,7 +285,7 @@
 
     if (quizSession.currentIndex + 1 < total) {
       quizSession.currentIndex += 1;
-      render();
+      render({ scrollToFeedback: false });
     } else {
       finishQuizAndSave();
     }
@@ -244,12 +293,13 @@
 
   function startFullQuiz(resetShuffle = false) {
     if (resetShuffle) quizSession.shuffleChoices = false;
+    lastSavedAttemptSig = "";
     quizSession.activeQuestions = [...quizSession.allQuestions];
     quizSession.answersByIndex = {};
     quizSession.currentIndex = 0;
     quizSession.isFinished = false;
     prepareAllChoices();
-    render();
+    render({ scrollToFeedback: false });
   }
 
   function startWrongOnlyQuiz() {
@@ -260,12 +310,25 @@
       startFullQuiz(false);
       return;
     }
+    lastSavedAttemptSig = "";
     quizSession.activeQuestions = wrongQuestions;
     quizSession.answersByIndex = {};
     quizSession.currentIndex = 0;
     quizSession.isFinished = false;
     prepareAllChoices();
-    render();
+    render({ scrollToFeedback: false });
+  }
+
+  function getEncouragementMessage(score, total) {
+    if (!total || total <= 0) return "พร้อมทำแบบทดสอบ";
+    const pct = (score / total) * 100;
+    if (pct < 50) {
+      return "ลองทบทวนสื่อของบทนี้อีกรอบ แล้วกลับมาทำใหม่";
+    }
+    if (pct < 80) {
+      return "ใกล้แล้ว ทบทวนข้อที่พลาดอีกนิด";
+    }
+    return "ทำได้ดีมาก";
   }
 
   const questionRenderers = {
@@ -275,6 +338,11 @@
       const isAnswered = Boolean(answerRecord);
       const explanation = getQuestionExplanation(question);
       const isLastQuestion = qIdx + 1 >= quizSession.activeQuestions.length;
+      const correctChoiceObj = choices.find((c) => c.isCorrect);
+      const correctChoiceIdx = choices.findIndex((c) => c.isCorrect);
+      const correctChoiceLabel = correctChoiceIdx >= 0
+        ? (CHOICE_LABELS[correctChoiceIdx] || String(correctChoiceIdx + 1))
+        : "";
 
       const choicesHtml = choices.map((choice, cIdx) => {
         const labelChar = CHOICE_LABELS[cIdx] || String(cIdx + 1);
@@ -295,7 +363,7 @@
             badgeClass = "bg-rose-600 text-white border-rose-600";
             iconHtml = `<span aria-label="คำตอบที่เลือกผิด" class="ml-auto shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full bg-rose-600 text-white text-sm font-bold">✕</span>`;
           } else {
-            btnClass = "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 opacity-75";
+            btnClass = "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-slate-400 dark:text-slate-500 opacity-55";
           }
         }
 
@@ -303,38 +371,48 @@
           <button type="button"
                   data-quiz-choice="${cIdx}"
                   ${isAnswered ? "disabled aria-disabled=\"true\"" : ""}
-                  class="w-full min-h-12 px-4 py-3 rounded-2xl border-2 text-left flex items-center gap-3 transition focus-visible:outline-none focus-visible:ring-2 ${btnClass} ${isAnswered ? "cursor-default" : "cursor-pointer"}">
+                  class="w-full min-h-[48px] px-4 py-3 rounded-2xl border-2 text-left flex items-center gap-3 transition focus-visible:outline-none focus-visible:ring-2 ${btnClass} ${isAnswered ? "cursor-default" : "cursor-pointer"}">
             <span class="shrink-0 w-8 h-8 rounded-xl border font-heading text-sm font-bold flex items-center justify-center ${badgeClass}">
               ${safeEscape(labelChar)}
             </span>
             <span class="flex-1 text-base leading-snug break-words">
-              ${safeEscape(choice.text)}
+              ${renderRich(choice.text)}
             </span>
             ${iconHtml}
           </button>
         `;
       }).join("");
 
+      const statusHeadline = answerRecord?.isCorrect
+        ? "✓ ตอบถูกต้อง"
+        : `✗ ยังไม่ถูก เฉลยคือข้อ ${correctChoiceLabel}${correctChoiceObj ? ` (${correctChoiceObj.text})` : ""}`;
+
       const feedbackBoxHtml = isAnswered ? `
-        <div class="rounded-2xl border p-4 space-y-2 ${
-          answerRecord.isCorrect
-            ? "border-emerald-300 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/40"
-            : "border-rose-300 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/40"
-        }">
+        <div id="quizFeedbackBox"
+             class="rounded-2xl border p-4 space-y-2 ${
+               answerRecord.isCorrect
+                 ? "border-emerald-300 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/40"
+                 : "border-rose-300 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/40"
+             }">
           <div class="flex items-center gap-2 font-heading text-base font-bold ${
             answerRecord.isCorrect ? "text-emerald-800 dark:text-emerald-200" : "text-rose-800 dark:text-rose-200"
           }">
-            <span>${answerRecord.isCorrect ? "✓ ตอบถูกต้อง" : "✕ ยังไม่ถูกต้อง"}</span>
+            <span>${renderRich(statusHeadline)}</span>
           </div>
           ${explanation ? `
             <p class="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
-              <strong class="font-semibold">คำอธิบายเฉลย:</strong> ${safeEscape(explanation)}
+              <strong class="font-semibold">คำอธิบายเฉลย:</strong> ${renderRich(explanation)}
             </p>
-          ` : `
-            <p class="text-sm text-slate-600 dark:text-slate-400">
-              ไม่มีคำอธิบายเพิ่มเติมสำหรับข้อนี้
-            </p>
-          `}
+          ` : ""}
+        </div>
+      ` : "";
+
+      const stickyNextBarHtml = isAnswered ? `
+        <div class="sticky bottom-[64px] lg:bottom-3 z-20 pt-2 pb-[calc(8px+env(safe-area-inset-bottom,0px))] lg:pb-1 -mx-1 px-1 bg-gradient-to-t from-slate-50 via-slate-50/95 to-transparent dark:from-slate-950 dark:via-slate-950/95">
+          <button id="quizNextBtn" type="button"
+                  class="w-full min-h-[48px] px-6 py-3 rounded-xl text-base font-bold transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${theme.accentBg} cursor-pointer shadow-sm">
+            ${isLastQuestion ? "ดูผลสรุป" : "ข้อถัดไป"}
+          </button>
         </div>
       ` : "";
 
@@ -343,7 +421,7 @@
           <div class="space-y-1.5">
             <span class="text-xs font-semibold ${theme.accentText}">ปรนัย (เลือกคำตอบที่ถูกที่สุดเพียงข้อเดียว)</span>
             <h3 class="font-heading text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 leading-relaxed">
-              ${qIdx + 1}. ${safeEscape(question.question || "")}
+              ${qIdx + 1}. ${renderRich(question.question || "")}
             </h3>
           </div>
 
@@ -352,27 +430,25 @@
           </div>
 
           ${feedbackBoxHtml}
-
-          <div class="pt-2 flex items-center justify-end">
-            <button id="quizNextBtn" type="button"
-                    ${!isAnswered ? "disabled aria-disabled=\"true\"" : ""}
-                    class="w-full sm:w-auto min-h-12 px-6 py-3 rounded-xl text-base font-bold transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
-                      isAnswered
-                        ? `${theme.accentBg} cursor-pointer`
-                        : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed"
-                    }">
-              ${isLastQuestion ? "ดูผลสรุปคะแนน" : "ข้อถัดไป →"}
-            </button>
-          </div>
+          ${stickyNextBarHtml}
         </div>
       `;
     },
 
-    // โครงสำหรับคำถามแบบถูก/ผิด (TF) ในอนาคต — เพิ่ม logic การเรนเดอร์ที่นี่ได้โดยไม่รื้อโครงสร้างหลัก
     tf: function renderTrueFalseQuestion(question, qIdx, theme) {
       return questionRenderers.mcq(question, qIdx, theme);
     }
   };
+
+  function hasMatchingMaterialInBundle(materialRef) {
+    if (!materialRef) return false;
+    const materials = Array.isArray(global.currentBundle?.materials)
+      ? global.currentBundle.materials
+      : [];
+    return materials.some(
+      (m) => String(m.id || "").trim() === materialRef || String(m.drive_id || "").trim() === materialRef
+    );
+  }
 
   function renderSummaryView(theme) {
     const questions = quizSession.activeQuestions;
@@ -405,12 +481,13 @@
     const bestMap = readBestMap();
     const storedBest = bestMap[quizSession.chapterKey] || null;
     const bestScore = storedBest && typeof storedBest.score === "number" ? storedBest.score : score;
+    const encouragement = getEncouragementMessage(score, total);
 
     const wrongListHtml = wrongItems.length === 0
       ? `
         <div class="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 p-5 text-center space-y-1">
-          <p class="font-heading text-base font-bold text-emerald-800 dark:text-emerald-200">ยอดเยี่ยม! คุณตอบถูกครบทุกข้อในรอบนี้</p>
-          <p class="text-sm text-emerald-700 dark:text-emerald-300">ไม่มีข้อผิดที่ต้องแก้ไข</p>
+          <p class="font-heading text-base font-bold text-emerald-800 dark:text-emerald-200">ตอบถูกครบทุกข้อในรอบนี้</p>
+          <p class="text-sm text-emerald-700 dark:text-emerald-300">ไม่มีข้อผิดที่ต้องทบทวนเพิ่ม</p>
         </div>
       `
       : `
@@ -418,35 +495,47 @@
           <h4 class="font-heading text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
             ข้อที่ตอบผิด (${wrongItems.length} ข้อ)
           </h4>
-          ${wrongItems.map((item) => `
-            <article class="rounded-2xl border border-rose-200 dark:border-rose-900/70 bg-white dark:bg-slate-900 p-4 space-y-2.5">
-              <p class="font-heading text-base font-bold text-slate-900 dark:text-slate-100">
-                ข้อที่ ${item.qIndex + 1}. ${safeEscape(item.question.question || "")}
-              </p>
-              <div class="text-sm space-y-1">
-                <p class="text-rose-700 dark:text-rose-300">
-                  <strong>คำตอบที่คุณเลือก:</strong> ${safeEscape(item.selectedText)}
+          ${wrongItems.map((item) => {
+            const hasDirectMaterial = Boolean(item.materialRef && hasMatchingMaterialInBundle(item.materialRef));
+            const materialActionHtml = hasDirectMaterial
+              ? `
+                <button type="button"
+                        data-review-material="${safeEscape(item.materialRef)}"
+                        class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold border ${theme.accentBorder} ${theme.accentText} hover:bg-slate-50 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+                  กลับไปอ่านสื่อที่เกี่ยวข้อง
+                </button>
+              `
+              : `
+                <a href="#/course/${encodeURIComponent(quizSession.courseKey)}/chapter/${quizSession.chapterIndex}/materials"
+                   class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold border ${theme.accentBorder} ${theme.accentText} hover:bg-slate-50 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+                  ไปที่สื่อการเรียนของบทนี้
+                </a>
+              `;
+
+            return `
+              <article class="rounded-2xl border border-rose-200 dark:border-rose-900/70 bg-white dark:bg-slate-900 p-4 space-y-2.5">
+                <p class="font-heading text-base font-bold text-slate-900 dark:text-slate-100">
+                  ข้อที่ ${item.qIndex + 1}. ${renderRich(item.question.question || "")}
                 </p>
-                <p class="text-emerald-700 dark:text-emerald-300">
-                  <strong>เฉลยข้อที่ถูก:</strong> ${safeEscape(item.correctText)}
-                </p>
-              </div>
-              ${item.explanation ? `
-                <p class="text-sm text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 rounded-xl p-3 border border-slate-200 dark:border-slate-800 leading-relaxed">
-                  <strong>คำอธิบาย:</strong> ${safeEscape(item.explanation)}
-                </p>
-              ` : ""}
-              ${item.materialRef ? `
-                <div class="pt-1">
-                  <button type="button"
-                          data-review-material="${safeEscape(item.materialRef)}"
-                          class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold border ${theme.accentBorder} ${theme.accentText} hover:bg-slate-50 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
-                    ทบทวนจากสื่อนี้ →
-                  </button>
+                <div class="text-sm space-y-1">
+                  <p class="text-rose-700 dark:text-rose-300">
+                    <strong>คำตอบที่คุณเลือก:</strong> ${renderRich(item.selectedText)}
+                  </p>
+                  <p class="text-emerald-700 dark:text-emerald-300">
+                    <strong>เฉลยข้อที่ถูก:</strong> ${renderRich(item.correctText)}
+                  </p>
                 </div>
-              ` : ""}
-            </article>
-          `).join("")}
+                ${item.explanation ? `
+                  <p class="text-sm text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 rounded-xl p-3 border border-slate-200 dark:border-slate-800 leading-relaxed">
+                    <strong>คำอธิบาย:</strong> ${renderRich(item.explanation)}
+                  </p>
+                ` : ""}
+                <div class="pt-1">
+                  ${materialActionHtml}
+                </div>
+              </article>
+            `;
+          }).join("")}
         </div>
       `;
 
@@ -456,10 +545,13 @@
           <span class="inline-block text-xs font-semibold px-3 py-1 rounded-full border ${theme.accentSoftBg}">
             สรุปผลแบบทดสอบ
           </span>
-          <div class="space-y-1">
+          <div class="space-y-1.5">
             <div class="font-heading text-4xl sm:text-5xl font-bold text-slate-900 dark:text-slate-100">
               ${score}/${total}
             </div>
+            <p class="text-base font-semibold text-slate-800 dark:text-slate-200">
+              ${safeEscape(encouragement)}
+            </p>
             <p class="text-sm text-slate-600 dark:text-slate-400">
               คะแนนสูงสุดของบทนี้: <strong class="text-slate-900 dark:text-slate-100">${bestScore}/${total}</strong>
             </p>
@@ -468,7 +560,7 @@
           <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
             ${wrongItems.length > 0 ? `
               <button id="quizRetryWrongBtn" type="button"
-                      class="min-h-12 px-5 py-2.5 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400">
+                      class="min-h-12 px-5 py-2.5 rounded-xl text-sm font-bold ${theme.accentBg} transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
                 ทำเฉพาะข้อที่ผิดอีกครั้ง (${wrongItems.length})
               </button>
             ` : ""}
@@ -484,7 +576,7 @@
     `;
   }
 
-  function render() {
+  function render({ scrollToFeedback = false } = {}) {
     const targetEl = mountEl || document.getElementById("quizMountHost");
     if (!targetEl) return;
     mountEl = targetEl;
@@ -518,15 +610,24 @@
 
     const topBarHtml = `
       <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-2.5 mb-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center justify-between gap-2">
           <span class="font-heading text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
             ข้อ ${currentDisplayNum}/${total}
           </span>
 
-          <label class="inline-flex items-center gap-2 min-h-11 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
-            <input id="quizShuffleChoicesToggle" type="checkbox" ${quizSession.shuffleChoices ? "checked" : ""}
-                   class="w-4 h-4 accent-blue-600 rounded" />
+          <button id="quizToggleSettingsBtn" type="button"
+                  aria-expanded="${String(quizSession.settingsExpanded)}"
+                  aria-controls="quizSettingsDrawer"
+                  class="min-h-11 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+            ตั้งค่า
+          </button>
+        </div>
+
+        <div id="quizSettingsDrawer" class="${quizSession.settingsExpanded ? "pt-1" : "hidden"}">
+          <label class="inline-flex items-center justify-between gap-3 w-full sm:w-auto min-h-11 px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
             <span>สุ่มลำดับตัวเลือก</span>
+            <input id="quizShuffleChoicesToggle" type="checkbox" role="switch" aria-checked="${String(quizSession.shuffleChoices)}" ${quizSession.shuffleChoices ? "checked" : ""}
+                   class="w-4 h-4 accent-blue-600 rounded" />
           </label>
         </div>
 
@@ -538,10 +639,28 @@
 
     mountEl.innerHTML = `${topBarHtml}${renderer(question, qIdx, theme)}`;
     bindQuestionEvents();
+
+    if (scrollToFeedback) {
+      const fbEl = document.getElementById("quizFeedbackBox");
+      if (fbEl && typeof fbEl.scrollIntoView === "function") {
+        fbEl.scrollIntoView({
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+          block: "nearest"
+        });
+      }
+    }
   }
 
   function bindQuestionEvents() {
     if (!mountEl) return;
+
+    const toggleSettingsBtn = document.getElementById("quizToggleSettingsBtn");
+    if (toggleSettingsBtn) {
+      toggleSettingsBtn.addEventListener("click", () => {
+        quizSession.settingsExpanded = !quizSession.settingsExpanded;
+        render({ scrollToFeedback: false });
+      });
+    }
 
     const shuffleToggle = document.getElementById("quizShuffleChoicesToggle");
     if (shuffleToggle) {
@@ -549,7 +668,7 @@
         quizSession.shuffleChoices = Boolean(shuffleToggle.checked);
         prepareAllChoices();
         delete quizSession.answersByIndex[quizSession.currentIndex];
-        render();
+        render({ scrollToFeedback: false });
       });
     }
 
@@ -610,6 +729,7 @@
     if (!mountEl) return;
 
     bypassLeaveGuardOnce = false;
+    lastSavedAttemptSig = "";
     quizSession = {
       courseKey,
       chapterIndex,
@@ -622,12 +742,13 @@
       currentIndex: 0,
       isFinished: false,
       shuffleChoices: false,
+      settingsExpanded: false,
       theme,
       onReviewMaterial
     };
 
     prepareAllChoices();
-    render();
+    render({ scrollToFeedback: false });
   }
 
   function unmount() {
