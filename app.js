@@ -513,7 +513,7 @@ function renderFileCard(file, options = {}) {
   return `
     <article data-course="${escapeHtml(theme.skin)}"
              data-material-id="${escapeHtml(matKey)}"
-             class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-3.5 transition hover:border-slate-300 dark:hover:border-slate-700">
+             class="rounded-xl sh-card bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-3.5">
       <div class="space-y-2">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border sh-soft-accent">
@@ -542,7 +542,7 @@ function renderFileCard(file, options = {}) {
       <div class="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
         <button type="button"
                 data-preview-trigger="${escapeHtml(matKey)}"
-                class="flex-1 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-semibold sh-btn-accent transition focus-visible:outline-none focus-visible:ring-2 sh-ring">
+                class="flex-1 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
           ดู
         </button>
 
@@ -681,7 +681,7 @@ function renderHomeView(viewContainer) {
       : `#/course/${encodeURIComponent(lastVisited.courseKey)}`;
 
     continueCardHtml = `
-      <section data-course="${escapeHtml(theme.skin)}" aria-label="เรียนต่อจากที่ค้างไว้" class="rounded-2xl border-2 sh-border-accent bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+      <section data-course="${escapeHtml(theme.skin)}" aria-label="เรียนต่อจากที่ค้างไว้" class="rounded-xl sh-border-accent bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
         <div class="space-y-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full border sh-soft-accent">
@@ -698,7 +698,7 @@ function renderHomeView(viewContainer) {
           </p>
         </div>
         <a href="${resumeHref}"
-           class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold sh-btn-accent transition focus-visible:outline-none focus-visible:ring-2 sh-ring">
+           class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
           เรียนต่อเลย
         </a>
       </section>
@@ -723,7 +723,7 @@ function renderHomeView(viewContainer) {
             return `
               <a href="${href}"
                  data-course="${escapeHtml(theme.skin)}"
-                 class="block rounded-2xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 p-4 space-y-2 hover:border-amber-400 transition focus-visible:outline-none focus-visible:ring-2 sh-ring">
+                 class="block rounded-xl sh-card bg-white dark:bg-slate-900 p-4 space-y-2 focus-visible:outline-none focus-visible:ring-2 sh-ring">
                 <div class="flex items-center justify-between gap-2 text-xs">
                   <span class="font-semibold text-amber-800 dark:text-amber-300">📌 ${escapeHtml(pin.subject || pin.courseKey)}</span>
                   <span class="font-bold text-slate-700 dark:text-slate-300">${summary.percent}%</span>
@@ -745,13 +745,13 @@ function renderHomeView(viewContainer) {
   viewContainer.innerHTML = `
     ${renderBreadcrumb([{ label: "หน้าแรก" }])}
     <div class="space-y-6">
-      <section aria-label="ค้นหาสื่อการเรียนรู้" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-2.5">
+      <section aria-label="ค้นหาสื่อการเรียนรู้" class="rounded-xl sh-box bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-2.5">
         <label for="homeSearchInput" class="block font-heading text-base font-bold text-slate-900 dark:text-slate-100">
           ค้นหาใบความรู้ วิดีโอ ภาพ หรือบทเรียน
         </label>
         <div class="flex flex-col sm:flex-row gap-2">
           <input id="homeSearchInput" type="search" placeholder="พิมพ์คำค้นหา เช่น ศาสนา, รัฐศาสตร์, การออม..."
-                 class="flex-1 min-h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
+                 class="flex-1 min-h-11 px-4 rounded-xl border-2 border-slate-900 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
           <button id="homeSearchGoBtn" type="button"
                   class="min-h-11 px-5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold hover:opacity-90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
             ค้นหา
@@ -771,7 +771,7 @@ function renderHomeView(viewContainer) {
             return `
               <a href="#/course/${encodeURIComponent(c.courseKey)}"
                  data-course="${escapeHtml(theme.skin)}"
-                 class="group block rounded-2xl border-2 sh-border-accent bg-white dark:bg-slate-900 p-5 space-y-3 hover:shadow-md transition focus-visible:outline-none focus-visible:ring-2 sh-ring">
+                 class="group block rounded-xl sh-card bg-white dark:bg-slate-900 p-5 space-y-3 focus-visible:outline-none focus-visible:ring-2 sh-ring">
                 <div class="flex items-center justify-between gap-2">
                   <span class="inline-block text-xs font-semibold px-2.5 py-1 rounded-full border sh-soft-accent">
                     ${escapeHtml(c.grade || "มัธยมศึกษา")}
@@ -885,7 +885,7 @@ function renderCourseView(viewContainer, courseKey) {
         <span class="text-sm text-slate-600 dark:text-slate-400">${chapters.length} บทเรียน • ${allCourseMaterials.length} สื่อ</span>
       </div>
 
-      <section aria-label="ตัวกรองและค้นหาในรายวิชา" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3.5">
+      <section aria-label="ตัวกรองและค้นหาในรายวิชา" class="rounded-xl sh-box bg-white dark:bg-slate-900 p-4 space-y-3.5">
         <div class="flex flex-col sm:flex-row gap-3">
           <input id="courseLocalSearch" type="search" value="${escapeHtml(filterState.courseKeyword)}"
                  placeholder="ค้นหาชื่อไฟล์ บทเรียน หรือป้ายกำกับในวิชานี้..."
@@ -993,7 +993,7 @@ function renderCourseView(viewContainer, courseKey) {
             : false;
 
           return `
-            <article class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col justify-between gap-4">
+            <article class="rounded-xl sh-card bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col justify-between gap-4">
               <div class="space-y-2">
                 <div class="flex items-center justify-between gap-2 text-xs font-semibold sh-text-accent">
                   <span>บทที่ ${idx + 1} • ${summary.percent}%</span>
@@ -1024,7 +1024,7 @@ function renderCourseView(viewContainer, courseKey) {
 
               <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/materials"
-                   class="flex-1 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-semibold sh-btn-accent transition focus-visible:outline-none focus-visible:ring-2 sh-ring">
+                   class="flex-1 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
                   เข้าสู่บทเรียน
                 </a>
                 <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/flashcards"
@@ -1301,7 +1301,7 @@ function renderSavedView(viewContainer) {
       : `#/course/${encodeURIComponent(lastVisited.courseKey)}`;
 
     continueBlockHtml = `
-      <div data-course="${escapeHtml(theme.skin)}" class="rounded-2xl border sh-border-accent bg-slate-50 dark:bg-slate-950 p-4 flex flex-wrap items-center justify-between gap-3">
+      <div data-course="${escapeHtml(theme.skin)}" class="rounded-xl sh-border-accent bg-slate-50 dark:bg-slate-950 p-4 flex flex-wrap items-center justify-between gap-3">
         <div class="space-y-1">
           <p class="font-heading text-base font-bold text-slate-900 dark:text-slate-100">
             ${escapeHtml(targetCourse?.subject || lastVisited.courseKey)}
@@ -1328,7 +1328,7 @@ function renderSavedView(viewContainer) {
           const summary = getChapterProgressSummary(pin.courseKey, pin.chapterKey);
           const chHref = `#/course/${encodeURIComponent(pin.courseKey)}/chapter/${pin.chapterIndex || 0}/materials`;
           return `
-            <article data-course="${escapeHtml(theme.skin)}" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 flex flex-col justify-between gap-3">
+            <article data-course="${escapeHtml(theme.skin)}" class="rounded-xl sh-card bg-slate-50 dark:bg-slate-950 p-4 flex flex-col justify-between gap-3">
               <div class="space-y-1">
                 <span class="text-xs font-semibold sh-text-accent">${escapeHtml(pin.subject || pin.courseKey)} • ${summary.percent}%</span>
                 <h4 class="font-heading text-base font-bold text-slate-900 dark:text-slate-100">${escapeHtml(pin.title || pin.chapterKey)}</h4>
@@ -1353,17 +1353,17 @@ function renderSavedView(viewContainer) {
     ${renderBreadcrumb([{ label: "หน้าแรก", href: "#/" }, { label: "บันทึก" }])}
 
     <div class="space-y-6">
-      <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
+      <section class="rounded-xl sh-box bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
         <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">เรียนค้างไว้</h2>
         ${continueBlockHtml}
       </section>
 
-      <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
+      <section class="rounded-xl sh-box bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
         <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">บทที่ปักหมุด (${pinnedList.length})</h2>
         ${pinnedBlockHtml}
       </section>
 
-      <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
+      <section class="rounded-xl sh-box bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
         <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">ย้ายข้อมูลความก้าวหน้าและรีเซ็ต</h2>
         <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
           ส่งออกเป็นไฟล์ JSON ขนาดเล็กเพื่อนำไปนำเข้าบนอุปกรณ์อื่นได้โดยไม่ต้องเข้าสู่ระบบ
