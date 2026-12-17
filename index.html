@@ -2,10 +2,11 @@
 <html lang="th">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>คลังสื่อการเรียนรู้สังคมศึกษา — Social Studies Hub</title>
   <meta name="description" content="คลังสื่อการเรียนรู้รายวิชาสังคมศึกษา รวมใบความรู้ วิดีโอ ภาพ Flashcard และแบบทดสอบทบทวนบทเรียน" />
-  <meta name="theme-color" content="#2563eb" />
+  <meta name="theme-color" content="#2563eb" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
 
   <!-- Open Graph / LINE / Facebook Preview -->
   <meta property="og:type" content="website" />
@@ -30,13 +31,71 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
 
-  <!-- Preconnect & 2 Primary Fonts (display=swap) -->
+  <!-- Preconnect (Apps Script + Redirect Host + Google Fonts) -->
+  <link rel="preconnect" href="https://script.google.com" crossorigin />
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Noto+Sans+Thai:wght@500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Built Tailwind + Design Tokens CSS -->
   <link rel="stylesheet" href="./dist/styles.css" />
+
+  <!-- Critical Inline CSS (First Paint, 100dvh, Safe-Area, Dark Scrollbar, Reduced Motion) -->
+  <style>
+    :root {
+      color-scheme: light;
+      --sh-safe-bottom: env(safe-area-inset-bottom, 0px);
+      --sh-bottom-nav-h: 64px;
+    }
+    html.dark {
+      color-scheme: dark;
+    }
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
+      min-height: 100dvh;
+    }
+    .sh-shell {
+      min-height: 100dvh;
+    }
+    .sh-main-pad {
+      padding-bottom: calc(var(--sh-bottom-nav-h) + var(--sh-safe-bottom) + 16px);
+    }
+    @media (min-width: 1024px) {
+      .sh-main-pad {
+        padding-bottom: 40px;
+      }
+    }
+    .sh-bottom-nav {
+      padding-bottom: calc(6px + var(--sh-safe-bottom));
+    }
+    .sh-skel-line {
+      height: 14px;
+      border-radius: 8px;
+      background: #e2e8f0;
+    }
+    .sh-skel-box {
+      border-radius: 12px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+    }
+    html.dark .sh-skel-line {
+      background: #1e293b;
+    }
+    html.dark .sh-skel-box {
+      background: #0f172a;
+      border-color: #1e293b;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
 
   <script>
     (function applyInitialTheme() {
@@ -51,6 +110,27 @@
         }
       } catch (e) {}
     })();
+
+    (function startInitialBundlePrefetch() {
+      try {
+        var gasUrl = "https://script.google.com/macros/s/AKfycbxikPSxFQLDFLEYYp2lOA41CGheNEv5iGTYIosUDJVY81tKzBAVf26px9CnlsBtMcUJ/exec";
+        var sep = gasUrl.indexOf("?") === -1 ? "?" : "&";
+        window.__SH_INITIAL_BUNDLE_PROMISE__ = fetch(gasUrl + sep + "_t=" + Date.now(), {
+          method: "GET",
+          cache: "no-store"
+        }).then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        }).then(function (json) {
+          if (!json || json.ok === false) {
+            throw new Error((json && json.message) || "รูปแบบข้อมูลไม่ถูกต้อง");
+          }
+          return json;
+        });
+      } catch (e) {
+        window.__SH_INITIAL_BUNDLE_PROMISE__ = null;
+      }
+    })();
   </script>
 
   <!-- โหลดสคริปต์แบบ defer -->
@@ -64,71 +144,139 @@
   <script defer src="./app.js"></script>
 </head>
 <body class="min-h-screen font-sans antialiased selection:bg-blue-600 selection:text-white">
+  <noscript>
+    <div style="padding:16px;text-align:center;font-size:15px;">
+      กรุณาเปิดใช้งาน JavaScript เพื่อใช้งานคลังสื่อการเรียนรู้สังคมศึกษา (Social Studies Hub)
+    </div>
+  </noscript>
+
   <a href="#routerView"
      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-blue-600 focus:text-white focus:font-semibold focus:outline-none focus:ring-2 focus:ring-white">
     ข้ามไปยังเนื้อหาหลัก
   </a>
 
-  <div id="appShell" class="min-h-screen flex flex-col">
-    <!-- Top Header -->
+  <div id="appShell" class="sh-shell flex flex-col">
+    <!-- Top Header (Single Line on Mobile, Thin-Stroke Icon Buttons) -->
     <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
         <a href="#/" aria-label="หน้าแรก Social Studies Hub"
-           class="flex items-center gap-2.5 min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl px-1">
-          <span aria-hidden="true" class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-blue-600 text-white font-heading font-bold text-base">ส</span>
-          <div class="leading-tight">
-            <h1 class="font-heading font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100">Social Studies Hub</h1>
+           class="flex items-center gap-2 min-h-11 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl px-1">
+          <span aria-hidden="true" class="shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-xl bg-blue-600 text-white font-heading font-bold text-base">ส</span>
+          <div class="leading-tight min-w-0">
+            <h1 class="font-heading font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100 truncate whitespace-nowrap">Social Studies Hub</h1>
             <p class="hidden sm:block text-xs text-slate-600 dark:text-slate-400">คลังสื่อการเรียนรู้สังคมศึกษา</p>
           </div>
         </a>
 
-        <div class="flex items-center gap-2">
-          <button id="btnToggleTheme" type="button" aria-pressed="false" aria-label="สลับโหมดสีหน้าจอ"
-                  class="min-h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-            โหมดมืด
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btnToggleTheme" type="button"
+                  aria-pressed="false"
+                  aria-label="สลับโหมดมืดหรือโหมดสว่าง"
+                  title="สลับโหมดมืด/สว่าง"
+                  class="w-11 h-11 inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
           </button>
-          <button id="btnRefresh" type="button" aria-label="รีเฟรชข้อมูลเนื้อหาล่าสุด"
-                  class="min-h-11 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
-            รีเฟรช
+
+          <button id="btnRefresh" type="button"
+                  aria-label="รีเฟรชข้อมูลเนื้อหา"
+                  title="รีเฟรชข้อมูล"
+                  class="w-11 h-11 inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 0 0-15.5-6.36L3 8"></path>
+              <path d="M3 3v5h5"></path>
+              <path d="M3 12a9 9 0 0 0 15.5 6.36L21 16"></path>
+              <path d="M16 16h5v5"></path>
+            </svg>
           </button>
         </div>
       </div>
     </header>
 
     <!-- Main Content Layout -->
-    <div class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-6 pb-24 lg:pb-10">
+    <div class="sh-main-pad flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-3.5 sm:pt-6 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-5">
       <aside aria-label="สารบัญรายวิชาและบทเรียน" class="hidden lg:block">
-        <div id="desktopSidebar" class="sticky top-24 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 max-h-[calc(100vh-7rem)] overflow-y-auto">
-          <div class="space-y-2 animate-pulse" aria-hidden="true">
-            <div class="h-10 rounded-xl bg-slate-200 dark:bg-slate-800"></div>
-            <div class="h-9 rounded-xl bg-slate-100 dark:bg-slate-800/60 ml-3"></div>
-            <div class="h-9 rounded-xl bg-slate-100 dark:bg-slate-800/60 ml-3"></div>
+        <div id="desktopSidebar" class="sticky top-24 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 max-h-[calc(100dvh-7rem)] overflow-y-auto">
+          <div class="space-y-2" aria-hidden="true">
+            <div class="sh-skel-line w-full"></div>
+            <div class="sh-skel-line w-4/5 ml-3"></div>
+            <div class="sh-skel-line w-3/4 ml-3"></div>
           </div>
         </div>
       </aside>
 
-      <main id="routerView" tabindex="-1" class="min-w-0 space-y-5 focus:outline-none">
-        <div class="space-y-4 animate-pulse" aria-busy="true" aria-label="กำลังโหลดเนื้อหา">
-          <div class="h-6 w-40 rounded-lg bg-slate-200 dark:bg-slate-800"></div>
-          <div class="h-28 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"></div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div class="h-36 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"></div>
-            <div class="h-36 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"></div>
-            <div class="h-36 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"></div>
+      <main id="routerView" tabindex="-1" class="min-w-0 space-y-3 focus:outline-none">
+        <!-- Pure HTML First-Paint Skeleton (replaced when router renders) -->
+        <div class="space-y-3" aria-busy="true" aria-label="กำลังโหลดเนื้อหา">
+          <div class="sh-skel-box h-11 px-3.5 flex items-center">
+            <div class="sh-skel-line w-40"></div>
+          </div>
+          <div class="sh-skel-box p-3.5 space-y-2">
+            <div class="sh-skel-line w-24"></div>
+            <div class="sh-skel-line w-3/4"></div>
+          </div>
+          <div class="space-y-2">
+            <div class="sh-skel-box h-[72px] px-4 flex items-center justify-between">
+              <div class="space-y-1.5 w-3/5">
+                <div class="sh-skel-line w-4/5"></div>
+                <div class="sh-skel-line w-2/5"></div>
+              </div>
+              <div class="sh-skel-line w-10"></div>
+            </div>
+            <div class="sh-skel-box h-[72px] px-4 flex items-center justify-between">
+              <div class="space-y-1.5 w-3/5">
+                <div class="sh-skel-line w-4/5"></div>
+                <div class="sh-skel-line w-2/5"></div>
+              </div>
+              <div class="sh-skel-line w-10"></div>
+            </div>
+            <div class="sh-skel-box h-[72px] px-4 flex items-center justify-between">
+              <div class="space-y-1.5 w-3/5">
+                <div class="sh-skel-line w-4/5"></div>
+                <div class="sh-skel-line w-2/5"></div>
+              </div>
+              <div class="sh-skel-line w-10"></div>
+            </div>
           </div>
         </div>
       </main>
     </div>
 
-    <div id="appFooterSlot" class="pb-20 lg:pb-4 min-h-12"></div>
+    <div id="appFooterSlot" class="sh-main-pad min-h-12"></div>
 
-    <!-- Mobile / Tablet Bottom Navigation -->
-    <nav aria-label="เมนูหลัก" class="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-2 py-1.5">
+    <!-- Mobile / Tablet Bottom Navigation (Inline SVG Above Label + Safe Area) -->
+    <nav aria-label="เมนูหลัก" class="sh-bottom-nav fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-2 pt-1.5">
       <div class="max-w-lg mx-auto flex items-center justify-between gap-1">
-        <a id="navHome" href="#/" class="flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">หน้าแรก</a>
-        <a id="navCourses" href="#/course/all" class="flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">รายวิชา</a>
-        <a id="navSaved" href="#/saved" class="flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">บันทึก</a>
-        <a id="navSearch" href="#/search" class="flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">ค้นหา</a>
+        <a id="navHome" href="#/" class="flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 rounded-xl text-[14px] leading-tight whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"></path>
+          </svg>
+          <span>หน้าแรก</span>
+        </a>
+
+        <a id="navCourses" href="#/course/all" class="flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 rounded-xl text-[14px] leading-tight whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+          <span>รายวิชา</span>
+        </a>
+
+        <a id="navSaved" href="#/saved" class="flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 rounded-xl text-[14px] leading-tight whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span>บันทึก</span>
+        </a>
+
+        <a id="navSearch" href="#/search" class="flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 rounded-xl text-[14px] leading-tight whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="M21 21l-4.35-4.35"></path>
+          </svg>
+          <span>ค้นหา</span>
+        </a>
       </div>
     </nav>
   </div>
