@@ -1,9 +1,9 @@
 /**
  * โมดูลแท็บ Flashcard ในหน้าบท
  * - แสดงการ์ดทีละใบ แตะหรือกด Space เพื่อพลิก
- * - ปัดซ้าย/ขวาบนมือถือ, ปุ่มลูกศรซ้าย/ขวาบน PC, ปุ่มก่อนหน้า/ถัดไป สำรองเสมอ
- * - ปุ่ม "ยังไม่แน่ใจ" / "จำได้" บันทึกลง store.flashcards[cardId] และไปใบถัดไปอัตโนมัติ
- * - แถบความก้าวหน้า สัดส่วนจำได้/ยังไม่แน่ใจ ปุ่มสุ่มลำดับ ตัวกรอง และหน้าสรุปเมื่อจบรอบ
+ * - ปัดซ้าย/ขวาบนมือถือ (Pointer Events ธรณีประตู 50px), ปุ่มลูกศรซ้าย/ขวาบน PC, ปุ่มก่อนหน้า/ถัดไป สำรองเสมอ
+ * - ปุ่ม "ยังไม่แน่ใจ" / "จำได้" บันทึกลง store และไปใบถัดไปอัตโนมัติ
+ * - แถบควบคุมด้านบนยุบเป็นบรรทัดเดียว + ปุ่ม "ตัวกรอง" และหน้าสรุปเมื่อจบรอบ
  */
 (function initFlashcardModule(global) {
   let mountEl = null;
@@ -18,12 +18,43 @@
     isFlipped: false,
     isShuffled: false,
     filterMode: "all", // "all" | "unsure" | "unanswered"
+    filtersExpanded: false,
     isFinished: false,
     theme: null,
-    touchStartX: 0,
-    touchStartY: 0,
-    touchStartTime: 0
+    pointerId: null,
+    pointerStartX: 0,
+    pointerStartY: 0,
+    pointerStartTime: 0
   };
+
+  function safeEscape(str) {
+    if (typeof global.escapeHtml === "function") {
+      return global.escapeHtml(str);
+    }
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function renderRich(text) {
+    if (typeof global.renderRich === "function") {
+      return global.renderRich(text);
+    }
+    const escaped = safeEscape(text);
+    const withKeywords = escaped.replace(/\*\*([^*\n]+?)\*\*/g, '<mark class="kt">$1</mark>');
+    return withKeywords.replace(/\r?\n/g, "<br>");
+  }
+
+  function isCoarsePointerDevice() {
+    try {
+      return Boolean(global.matchMedia && global.matchMedia("(pointer: coarse)").matches);
+    } catch {
+      return false;
+    }
+  }
 
   function getCardId(card, idx) {
     if (card && card.id != null && String(card.id).trim() !== "") {
@@ -33,24 +64,41 @@
   }
 
   function getStoredStatusMap() {
-    if (typeof store === "undefined") return {};
-    const map = store.get("flashcards", {});
+    if (typeof global.store === "undefined") return {};
+    const map = global.store.get("flashcards", {});
     return map && typeof map === "object" ? map : {};
   }
 
+  function syncChapterKnownIdsToStore(nextStatusMap) {
+    if (!sessionState.chapterKey || typeof global.store === "undefined") return;
+    if (typeof global.store.setChapterKnownCardIds === "function") {
+      const knownIds = [];
+      sessionState.allCards.forEach((card, idx) => {
+        const cid = getCardId(card, idx);
+        if (nextStatusMap[cid] === "known") {
+          knownIds.push(cid);
+        }
+      });
+      global.store.setChapterKnownCardIds(sessionState.chapterKey, knownIds);
+    }
+  }
+
   function setCardStatus(cardId, status) {
-    if (!cardId || typeof store === "undefined") return;
-    store.set(`flashcards.${cardId}`, status);
+    if (!cardId || typeof global.store === "undefined") return;
+    global.store.set(`flashcards.${cardId}`, status);
+    const updatedMap = { ...getStoredStatusMap(), [cardId]: status };
+    syncChapterKnownIdsToStore(updatedMap);
   }
 
   function clearChapterCardStatuses() {
-    if (typeof store === "undefined") return;
+    if (typeof global.store === "undefined") return;
     const currentMap = { ...getStoredStatusMap() };
     sessionState.allCards.forEach((card, idx) => {
       const cid = getCardId(card, idx);
       delete currentMap[cid];
     });
-    store.set("flashcards", currentMap);
+    global.store.set("flashcards", currentMap);
+    syncChapterKnownIdsToStore(currentMap);
   }
 
   function shuffleArray(arr) {
@@ -119,7 +167,6 @@
       sessionState.isFinished = true;
       render();
     } else {
-      // ปุ่ม "ถัดไป" เมื่ออยู่ใบสุดท้ายให้วนกลับไปใบแรก
       sessionState.currentIndex = 0;
       render();
     }
@@ -159,7 +206,11 @@
 
   function renderSummaryView(stats) {
     const pctKnown = stats.total > 0 ? Math.round((stats.knownCount / stats.total) * 100) : 0;
-    const theme = sessionState.theme || getCourseTheme(sessionState.courseKey);
+    const theme = sessionState.theme || (typeof global.getCourseTheme === "function" ? global.getCourseTheme(sessionState.courseKey) : {
+      accentBg: "bg-blue-600 hover:bg-blue-700 text-white",
+      accentSoftBg: "bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-200 border-blue-200 dark:border-blue-800"
+    });
+    const quizHref = `#/course/${encodeURIComponent(sessionState.courseKey)}/chapter/${sessionState.chapterIndex}/quiz`;
 
     return `
       <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-5">
@@ -168,45 +219,28 @@
             จบรอบทบทวนแล้ว
           </span>
           <h3 class="font-heading text-xl font-bold text-slate-900 dark:text-slate-100">
-            สรุปผลการทบทวน Flashcard
+            จำได้ ${stats.knownCount} / ยังไม่แน่ใจ ${stats.unsureCount}
           </h3>
           <p class="text-sm text-slate-600 dark:text-slate-400">
-            บทเรียน: ${escapeHtml(sessionState.chapterTitle)}
+            บทเรียน: ${safeEscape(sessionState.chapterTitle)} • จำได้รวม ${stats.knownCount}/${stats.total} ใบ (${pctKnown}%)
           </p>
         </div>
 
-        <div class="grid grid-cols-3 gap-2.5 max-w-md mx-auto text-center">
-          <div class="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 p-3">
-            <div class="font-heading text-xl font-bold text-emerald-700 dark:text-emerald-300">${stats.knownCount}</div>
-            <div class="text-xs text-emerald-800 dark:text-emerald-200">จำได้</div>
-          </div>
-          <div class="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 p-3">
-            <div class="font-heading text-xl font-bold text-amber-700 dark:text-amber-300">${stats.unsureCount}</div>
-            <div class="text-xs text-amber-800 dark:text-amber-200">ยังไม่แน่ใจ</div>
-          </div>
-          <div class="rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3">
-            <div class="font-heading text-xl font-bold text-slate-800 dark:text-slate-200">${stats.unansweredCount}</div>
-            <div class="text-xs text-slate-600 dark:text-slate-400">ยังไม่ตอบ</div>
-          </div>
-        </div>
-
-        <p class="text-sm font-medium text-slate-700 dark:text-slate-300">
-          ความก้าวหน้ารวมในบทนี้: จำได้ ${stats.knownCount}/${stats.total} ใบ (${pctKnown}%)
-        </p>
-
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-1">
-          <button id="fcReviewUnsureBtn" type="button"
-                  ${stats.unsureCount === 0 ? "disabled" : ""}
-                  class="min-h-11 px-5 py-2.5 rounded-xl text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                    stats.unsureCount === 0
-                      ? "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed"
-                      : "bg-amber-500 hover:bg-amber-600 text-white"
-                  }">
-            ทบทวนเฉพาะที่ยังไม่แน่ใจ (${stats.unsureCount})
-          </button>
+          ${stats.unsureCount > 0 ? `
+            <button id="fcReviewUnsureBtn" type="button"
+                    class="min-h-[48px] px-5 py-2.5 rounded-xl text-sm font-bold ${theme.accentBg} transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+              ทบทวนเฉพาะที่ยังไม่แน่ใจ (${stats.unsureCount})
+            </button>
+          ` : ""}
+
+          <a id="fcGoQuizBtn" href="${quizHref}"
+             class="inline-flex items-center justify-center min-h-[48px] px-5 py-2.5 rounded-xl text-sm font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+            ไปทำควิซ
+          </a>
 
           <button id="fcRestartAllBtn" type="button"
-                  class="min-h-11 px-5 py-2.5 rounded-xl text-sm font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                  class="min-h-[48px] px-5 py-2.5 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
             เริ่มใหม่ทั้งหมด
           </button>
         </div>
@@ -217,7 +251,12 @@
   function render() {
     if (!mountEl) return;
 
-    const theme = sessionState.theme || getCourseTheme(sessionState.courseKey);
+    const theme = sessionState.theme || (typeof global.getCourseTheme === "function" ? global.getCourseTheme(sessionState.courseKey) : {
+      accentBg: "bg-blue-600 hover:bg-blue-700 text-white",
+      accentText: "text-blue-700 dark:text-blue-300",
+      accentBorder: "border-blue-500/50",
+      ring: "ring-blue-500"
+    });
     const stats = computeStats();
     const deck = sessionState.deckCards;
     const totalInDeck = deck.length;
@@ -231,44 +270,46 @@
     ];
 
     const controlsBarHtml = `
-      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3">
-        <!-- แถบความก้าวหน้าและสัดส่วนจำได้/ยังไม่แน่ใจ -->
-        <div class="space-y-1.5">
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-            <span class="font-bold text-slate-900 dark:text-slate-100">
-              ความก้าวหน้าชุดนี้: ${progressCurrent}/${totalInDeck}
-            </span>
-            <span class="text-slate-600 dark:text-slate-400">
-              จำได้ <strong class="text-emerald-700 dark:text-emerald-300">${stats.knownCount}</strong> •
-              ยังไม่แน่ใจ <strong class="text-amber-700 dark:text-amber-300">${stats.unsureCount}</strong> •
-              ทั้งหมด ${stats.total} ใบ
-            </span>
-          </div>
-          <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
-            <div class="h-full ${theme.accentBg} transition-all duration-200" style="width: ${progressPercent}%"></div>
-          </div>
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+            ${progressCurrent}/${totalInDeck} • จำได้ ${stats.knownCount} • ยังไม่แน่ใจ ${stats.unsureCount}
+          </p>
+          <button id="fcToggleFiltersBtn" type="button"
+                  aria-expanded="${String(sessionState.filtersExpanded)}"
+                  aria-controls="fcCollapsibleFilters"
+                  class="shrink-0 min-h-[44px] px-3 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
+                    sessionState.filtersExpanded || sessionState.filterMode !== "all" || sessionState.isShuffled
+                      ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                      : "border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  }">
+            ตัวกรอง
+          </button>
         </div>
 
-        <!-- ตัวกรองสถานะ + ปุ่มสลับสุ่มลำดับ -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
+          <div class="h-full ${theme.accentBg} transition-all duration-200" style="width: ${progressPercent}%"></div>
+        </div>
+
+        <div id="fcCollapsibleFilters" class="${sessionState.filtersExpanded ? "flex flex-wrap items-center justify-between gap-2 pt-1" : "hidden"}">
           <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="ตัวกรองการ์ดทบทวน">
             ${filterButtons.map((fb) => {
               const active = sessionState.filterMode === fb.key;
               return `
                 <button type="button" data-fc-filter="${fb.key}"
-                        class="min-h-11 px-3 rounded-xl text-xs sm:text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
+                        class="min-h-[44px] px-3 rounded-xl text-xs sm:text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
                           active
                             ? `${theme.accentBg} border-transparent`
                             : "border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                         }">
-                  ${escapeHtml(fb.label)}
+                  ${safeEscape(fb.label)}
                 </button>
               `;
             }).join("")}
           </div>
 
           <button id="fcShuffleToggleBtn" type="button" aria-pressed="${sessionState.isShuffled}"
-                  class="min-h-11 px-3.5 rounded-xl text-xs sm:text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
+                  class="min-h-[44px] px-3.5 rounded-xl text-xs sm:text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
                     sessionState.isShuffled
                       ? "bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700"
                       : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -280,7 +321,7 @@
     `;
 
     if (sessionState.isFinished) {
-      mountEl.innerHTML = `<div class="space-y-4">${controlsBarHtml}${renderSummaryView(stats)}</div>`;
+      mountEl.innerHTML = `<div class="space-y-3.5">${controlsBarHtml}${renderSummaryView(stats)}</div>`;
       bindEvents();
       return;
     }
@@ -293,14 +334,14 @@
           : "ยังไม่มีการ์ดทบทวนในบทนี้";
 
       mountEl.innerHTML = `
-        <div class="space-y-4">
+        <div class="space-y-3.5">
           ${controlsBarHtml}
-          ${renderEmptyState({
+          ${typeof global.renderEmptyState === "function" ? global.renderEmptyState({
             title: emptyMsg,
             description: "ลองเปลี่ยนตัวกรองเป็น 'ทั้งหมด' หรือกดเริ่มทบทวนใหม่",
             actionLabel: "ดูการ์ดทั้งหมด",
             actionHref: `#/course/${encodeURIComponent(sessionState.courseKey)}/chapter/${sessionState.chapterIndex}/flashcards`
-          })}
+          }) : `<div class="p-4 text-center">${safeEscape(emptyMsg)}</div>`}
         </div>
       `;
       bindEvents();
@@ -321,65 +362,63 @@
         ? `<span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200">ยังไม่แน่ใจ</span>`
         : `<span class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">ยังไม่เคยตอบ</span>`;
 
-    const cardAriaLabel = `แฟลชการ์ดใบที่ ${progressCurrent} จาก ${totalInDeck} กำลังแสดง${sessionState.isFlipped ? "ด้านหลัง" : "ด้านหน้า"} แตะหรือกด Space เพื่อพลิกการ์ด`;
+    const hintText = isCoarsePointerDevice()
+      ? "แตะการ์ดเพื่อพลิก • ปัดซ้าย/ขวาเพื่อเปลี่ยนใบ"
+      : "คลิกหรือกด Space เพื่อพลิก";
+
+    const cardAriaLabel = `แฟลชการ์ดใบที่ ${progressCurrent} จาก ${totalInDeck} กำลังแสดง${sessionState.isFlipped ? "ด้านหลัง" : "ด้านหน้า"} ${hintText}`;
 
     mountEl.innerHTML = `
-      <div class="space-y-4">
+      <div class="space-y-3">
         ${controlsBarHtml}
 
-        <!-- การ์ดใบเดียวต่อหน้าจอ (เป็นปุ่ม button เพื่อการเข้าถึงและคีย์บอร์ด + scroll ได้เมื่อข้อความยาว) -->
-        <div id="fcSwipeArea" class="space-y-3">
+        <div id="fcSwipeArea" class="space-y-2.5">
           <button id="fcFlipButton" type="button"
-                  aria-label="${escapeHtml(cardAriaLabel)}"
+                  aria-label="${safeEscape(cardAriaLabel)}"
                   aria-pressed="${sessionState.isFlipped}"
                   class="w-full text-left rounded-2xl border-2 ${
                     sessionState.isFlipped
                       ? "border-emerald-500/70 dark:border-emerald-400/70 bg-emerald-50/40 dark:bg-slate-900"
                       : `${theme.accentBorder} bg-white dark:bg-slate-900`
-                  } p-5 sm:p-7 min-h-[240px] max-h-[55vh] flex flex-col justify-between gap-4 shadow-sm transition duration-200 focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+                  } p-4 sm:p-6 min-h-[220px] max-h-[52dvh] flex flex-col justify-between gap-3 shadow-sm transition duration-200 focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
             <div class="flex items-center justify-between gap-2 w-full shrink-0">
               <span class="text-xs font-bold uppercase tracking-wide ${sessionState.isFlipped ? "text-emerald-700 dark:text-emerald-300" : theme.accentText}">
-                ${escapeHtml(sideLabel)}
+                ${safeEscape(sideLabel)}
               </span>
               ${statusBadge}
             </div>
 
-            <!-- ส่วนเนื้อหาการ์ดที่ scroll ภายในได้หากข้อความยาว ไม่ล้นจอ -->
-            <div class="flex-1 w-full overflow-y-auto pr-1 flex items-center justify-center my-auto">
-              <p class="w-full text-center font-heading text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-relaxed whitespace-pre-line break-words">
-                ${escapeHtml(textToShow || "")}
-              </p>
+            <div class="flex-1 w-full min-h-0 overflow-y-auto overscroll-contain pr-1 flex items-center justify-center my-auto">
+              <div class="w-full text-center font-heading text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-relaxed break-words">
+                ${renderRich(textToShow || "")}
+              </div>
             </div>
 
-            <div class="w-full pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 shrink-0">
-              <span>แตะการ์ดหรือกด Space เพื่อพลิก</span>
-              <span class="hidden sm:inline">ใช้ปุ่ม ← / → เปลี่ยนใบ • ปัดซ้าย/ขวาบนมือถือ</span>
+            <div class="w-full pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 shrink-0">
+              <span>${safeEscape(hintText)}</span>
+              <span class="font-medium">${progressCurrent}/${totalInDeck}</span>
             </div>
           </button>
 
-          <!-- ปุ่มสำรอง ก่อนหน้า / ถัดไป เสมอ -->
-          <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center justify-between gap-2">
             <button id="fcPrevBtn" type="button"
-                    class="min-h-11 px-4 rounded-xl text-sm font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+                    class="min-h-[44px] px-3.5 rounded-xl text-sm font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
               ← ก่อนหน้า
             </button>
-            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
-              ใบที่ ${progressCurrent} / ${totalInDeck}
-            </span>
             <button id="fcNextBtn" type="button"
-                    class="min-h-11 px-4 rounded-xl text-sm font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
+                    class="min-h-[44px] px-3.5 rounded-xl text-sm font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
               ถัดไป →
             </button>
           </div>
 
-          <!-- ปุ่มล่าง 2 ปุ่มใหญ่: "ยังไม่แน่ใจ" / "จำได้" -->
-          <div class="grid grid-cols-2 gap-3 pt-1">
+          <!-- ปุ่มโซนนิ้วโป้ง สูง >= 48px คอนทราสต์สูง -->
+          <div class="grid grid-cols-2 gap-3 pt-0.5">
             <button id="fcUnsureBtn" type="button"
-                    class="min-h-12 py-3 px-4 rounded-2xl text-base font-bold bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
+                    class="min-h-[48px] py-3 px-4 rounded-2xl text-base font-bold bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
               ยังไม่แน่ใจ
             </button>
             <button id="fcKnownBtn" type="button"
-                    class="min-h-12 py-3 px-4 rounded-2xl text-base font-bold bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">
+                    class="min-h-[48px] py-3 px-4 rounded-2xl text-base font-bold bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">
               จำได้
             </button>
           </div>
@@ -392,6 +431,14 @@
 
   function bindEvents() {
     if (!mountEl) return;
+
+    const toggleFiltersBtn = document.getElementById("fcToggleFiltersBtn");
+    if (toggleFiltersBtn) {
+      toggleFiltersBtn.addEventListener("click", () => {
+        sessionState.filtersExpanded = !sessionState.filtersExpanded;
+        render();
+      });
+    }
 
     const flipBtn = document.getElementById("fcFlipButton");
     if (flipBtn) {
@@ -466,24 +513,25 @@
       });
     }
 
-    // รองรับการปัดซ้าย/ขวาบนมือถือ
+    // ปัดซ้าย/ขวาด้วย Pointer Events ธรณีประตู 50px ไม่ชนกับการเลื่อนแนวตั้ง
     const swipeArea = document.getElementById("fcSwipeArea");
     if (swipeArea) {
-      swipeArea.addEventListener("touchstart", (e) => {
-        if (!e.touches || e.touches.length === 0) return;
-        sessionState.touchStartX = e.touches[0].clientX;
-        sessionState.touchStartY = e.touches[0].clientY;
-        sessionState.touchStartTime = Date.now();
+      swipeArea.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        sessionState.pointerId = e.pointerId;
+        sessionState.pointerStartX = e.clientX;
+        sessionState.pointerStartY = e.clientY;
+        sessionState.pointerStartTime = Date.now();
       }, { passive: true });
 
-      swipeArea.addEventListener("touchend", (e) => {
-        if (!e.changedTouches || e.changedTouches.length === 0) return;
-        const dx = e.changedTouches[0].clientX - sessionState.touchStartX;
-        const dy = e.changedTouches[0].clientY - sessionState.touchStartY;
-        const elapsed = Date.now() - sessionState.touchStartTime;
+      swipeArea.addEventListener("pointerup", (e) => {
+        if (sessionState.pointerId !== e.pointerId) return;
+        const dx = e.clientX - sessionState.pointerStartX;
+        const dy = e.clientY - sessionState.pointerStartY;
+        const elapsed = Date.now() - sessionState.pointerStartTime;
+        sessionState.pointerId = null;
 
-        // ปัดแนวนอนชัดเจน (>= 60px) และไม่ใช่มุมเลื่อนแนวตั้งหรือช้าเกินไป
-        if (elapsed < 700 && Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        if (elapsed < 800 && Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy)) {
           if (dx < 0) {
             goToNextCard(false);
           } else {
@@ -491,12 +539,15 @@
           }
         }
       }, { passive: true });
+
+      swipeArea.addEventListener("pointercancel", () => {
+        sessionState.pointerId = null;
+      }, { passive: true });
     }
   }
 
   function handleKeyDown(e) {
     if (!mountEl || sessionState.isFinished) return;
-    // ไม่ดักคีย์บอร์ดหากกำลังพิมพ์ในช่องค้นหาหรือ input
     const activeTag = document.activeElement?.tagName?.toLowerCase();
     if (activeTag === "input" || activeTag === "textarea" || activeTag === "select") return;
     if (window.mediaPreview && typeof window.mediaPreview.isOpen === "function" && window.mediaPreview.isOpen()) return;
@@ -508,7 +559,6 @@
       e.preventDefault();
       goToNextCard(false);
     } else if (e.key === " " || e.code === "Space") {
-      // หากโฟกัสอยู่ที่ปุ่มอื่น (เช่น ปุ่มจำได้/ยังไม่แน่ใจ) ให้ปุ่มนั้นทำงานตามปกติ
       if (activeTag === "button" && document.activeElement?.id !== "fcFlipButton") {
         return;
       }
@@ -533,11 +583,13 @@
       isFlipped: false,
       isShuffled: false,
       filterMode: "all",
+      filtersExpanded: false,
       isFinished: false,
       theme,
-      touchStartX: 0,
-      touchStartY: 0,
-      touchStartTime: 0
+      pointerId: null,
+      pointerStartX: 0,
+      pointerStartY: 0,
+      pointerStartTime: 0
     };
 
     buildDeck({ resetIndex: true });
