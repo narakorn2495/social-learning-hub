@@ -3,60 +3,76 @@
 @tailwind utilities;
 
 :root {
+  /* สเกลตัวอักษร */
   --fs-page-title: 28px;
   --fs-section-title: 20px;
   --fs-body: 16px;
   --lh-body: 1.75;
   --fs-secondary: 14px;
 
+  /* สีพื้นหลัง / การ์ด / เส้นขอบ / ข้อความ (โหมดสว่าง) */
   --bg-page: #f8fafc;
   --bg-surface: #ffffff;
   --bg-subtle: #f1f5f9;
-  --border-subtle: #e2e8f0;
-  --border-strong: #cbd5e1;
+  --border-subtle: #0f172a;
+  --border-strong: #0f172a;
   --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
+  --text-secondary: #334155;
+  --text-muted: #475569;
 
+  /* เงาแข็งแบบ Neo-Brutalism */
+  --shadow-brutal: 4px 4px 0px #0f172a;
+  --shadow-brutal-sm: 2px 2px 0px #0f172a;
+  --shadow-brutal-hover: 6px 6px 0px #0f172a;
+
+  /* สีประจำวิชาเริ่มต้น (default = slate) */
   --ac: #1e293b;
   --ac-hover: #0f172a;
   --on-ac: #ffffff;
   --ac-text: #334155;
   --ac-soft: #f1f5f9;
-  --ac-border: #cbd5e1;
+  --ac-border: #0f172a;
   --ac-ring: #64748b;
 
   color-scheme: light;
 }
 
 html.dark {
+  /* สีพื้นหลัง / การ์ด / เส้นขอบ / ข้อความ (โหมดมืด) */
   --bg-page: #020617;
   --bg-surface: #0f172a;
   --bg-subtle: #1e293b;
-  --border-subtle: #1e293b;
-  --border-strong: #334155;
+  --border-subtle: #334155;
+  --border-strong: #475569;
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
 
+  /* เงาแข็งในโหมดมืด (ไม่ขาวจ้า) */
+  --shadow-brutal: 4px 4px 0px #000000;
+  --shadow-brutal-sm: 2px 2px 0px #000000;
+  --shadow-brutal-hover: 6px 6px 0px #000000;
+
+  /* สีประจำวิชาเริ่มต้นในโหมดมืด */
   --ac: #e2e8f0;
   --ac-hover: #ffffff;
   --on-ac: #0f172a;
   --ac-text: #cbd5e1;
   --ac-soft: rgba(30, 41, 59, 0.8);
-  --ac-border: #334155;
+  --ac-border: #475569;
   --ac-ring: #94a3b8;
 
   color-scheme: dark;
 }
 
+/* สีประจำวิชา: สังคมศึกษา (social) */
 [data-course="social"] {
   --ac: #2563eb;
   --ac-hover: #1d4ed8;
   --on-ac: #ffffff;
   --ac-text: #1d4ed8;
   --ac-soft: #eff6ff;
-  --ac-border: #bfdbfe;
+  --ac-border: #0f172a;
   --ac-ring: #3b82f6;
 }
 
@@ -70,13 +86,14 @@ html.dark [data-course="social"] {
   --ac-ring: #3b82f6;
 }
 
+/* สีประจำวิชา: กฎหมาย (law) */
 [data-course="law"] {
   --ac: #4338ca;
   --ac-hover: #3730a3;
   --on-ac: #ffffff;
   --ac-text: #4338ca;
   --ac-soft: #eef2ff;
-  --ac-border: #c7d2fe;
+  --ac-border: #0f172a;
   --ac-ring: #4f46e5;
   font-family: "Noto Serif Thai", "Noto Sans Thai", "IBM Plex Sans Thai", serif;
 }
@@ -91,13 +108,14 @@ html.dark [data-course="law"] {
   --ac-ring: #6366f1;
 }
 
+/* สีประจำวิชา: เงินทอง (finance) */
 [data-course="finance"] {
   --ac: #047857;
   --ac-hover: #065f46;
   --on-ac: #ffffff;
   --ac-text: #047857;
   --ac-soft: #ecfdf5;
-  --ac-border: #a7f3d0;
+  --ac-border: #0f172a;
   --ac-ring: #059669;
 }
 
@@ -166,13 +184,39 @@ html.dark [data-course="finance"] {
 }
 
 @layer components {
+  .sh-box {
+    border: 2px solid var(--border-subtle);
+    box-shadow: var(--shadow-brutal);
+  }
+
+  .sh-card {
+    border: 2px solid var(--border-subtle);
+    box-shadow: var(--shadow-brutal);
+    transition: transform 140ms ease, box-shadow 140ms ease;
+  }
+
+  .sh-card:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: var(--shadow-brutal-hover);
+  }
+
   .sh-btn-accent {
     background-color: var(--ac);
     color: var(--on-ac);
+    border: 2px solid var(--border-subtle);
+    box-shadow: var(--shadow-brutal-sm);
+    transition: transform 120ms ease, box-shadow 120ms ease, background-color 150ms ease;
   }
 
   .sh-btn-accent:hover {
     background-color: var(--ac-hover);
+    transform: translate(-1px, -1px);
+    box-shadow: var(--shadow-brutal);
+  }
+
+  .sh-btn-accent:active {
+    transform: translate(1px, 1px);
+    box-shadow: none;
   }
 
   .sh-soft-accent {
@@ -182,7 +226,8 @@ html.dark [data-course="finance"] {
   }
 
   .sh-border-accent {
-    border-color: var(--ac);
+    border: 2px solid var(--ac);
+    box-shadow: var(--shadow-brutal);
   }
 
   .sh-text-accent {
