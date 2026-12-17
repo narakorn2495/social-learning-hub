@@ -3,14 +3,12 @@
 @tailwind utilities;
 
 :root {
-  /* สเกลตัวอักษร */
   --fs-page-title: 28px;
   --fs-section-title: 20px;
   --fs-body: 16px;
   --lh-body: 1.75;
   --fs-secondary: 14px;
 
-  /* สีพื้นหลัง / การ์ด / เส้นขอบ / ข้อความ (โหมดสว่าง) */
   --bg-page: #f8fafc;
   --bg-surface: #ffffff;
   --bg-subtle: #f1f5f9;
@@ -20,7 +18,6 @@
   --text-secondary: #475569;
   --text-muted: #64748b;
 
-  /* สีประจำวิชาเริ่มต้น (default = slate) */
   --ac: #1e293b;
   --ac-hover: #0f172a;
   --on-ac: #ffffff;
@@ -33,7 +30,6 @@
 }
 
 html.dark {
-  /* สีพื้นหลัง / การ์ด / เส้นขอบ / ข้อความ (โหมดมืด) */
   --bg-page: #020617;
   --bg-surface: #0f172a;
   --bg-subtle: #1e293b;
@@ -43,7 +39,6 @@ html.dark {
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
 
-  /* สีประจำวิชาเริ่มต้นในโหมดมืด */
   --ac: #e2e8f0;
   --ac-hover: #ffffff;
   --on-ac: #0f172a;
@@ -55,7 +50,6 @@ html.dark {
   color-scheme: dark;
 }
 
-/* สีประจำวิชา: สังคมศึกษา (social) */
 [data-course="social"] {
   --ac: #2563eb;
   --ac-hover: #1d4ed8;
@@ -76,7 +70,6 @@ html.dark [data-course="social"] {
   --ac-ring: #3b82f6;
 }
 
-/* สีประจำวิชา: กฎหมาย (law) */
 [data-course="law"] {
   --ac: #4338ca;
   --ac-hover: #3730a3;
@@ -98,7 +91,6 @@ html.dark [data-course="law"] {
   --ac-ring: #6366f1;
 }
 
-/* สีประจำวิชา: เงินทอง (finance) */
 [data-course="finance"] {
   --ac: #047857;
   --ac-hover: #065f46;
@@ -147,7 +139,6 @@ html.dark [data-course="finance"] {
     font-size: var(--fs-secondary);
   }
 
-  /* สกรอลล์บาร์ไม่ให้เป็นสีขาวจ้าในโหมดมืด */
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--border-strong) transparent;
