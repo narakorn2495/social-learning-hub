@@ -10,6 +10,7 @@
   const DEFAULT_STATE = Object.freeze({
     userId: "",
     viewedMaterials: {},     // { [materialKey]: timestampMs }
+    flashcards: {},          // { [cardId]: "known" | "unsure" }
     flashcardProgress: {},   // { [chapterKey]: { knownIds: string[], updatedAt: number } }
     quizBest: {},            // { [chapterKey]: { score, bestScore, latestScore, total, at, latestAt } }
     pinned: [],              // array of { chapterKey, courseKey, chapterIndex, title, subject, grade, pinnedAt }
@@ -48,11 +49,48 @@
     }
   }
 
+  function getByPath(obj, pathParts, fallback) {
+    let cur = obj;
+    for (let i = 0; i < pathParts.length; i++) {
+      if (!cur || typeof cur !== "object" || !Object.prototype.hasOwnProperty.call(cur, pathParts[i])) {
+        return fallback;
+      }
+      cur = cur[pathParts[i]];
+    }
+    return cur !== undefined ? cur : fallback;
+  }
+
+  function setByPath(obj, pathParts, value) {
+    if (pathParts.length === 1) {
+      return { ...obj, [pathParts[0]]: value };
+    }
+    const [head, ...rest] = pathParts;
+    const baseChild = obj && typeof obj[head] === "object" && !Array.isArray(obj[head])
+      ? { ...obj[head] }
+      : {};
+    return {
+      ...obj,
+      [head]: setByPath(baseChild, rest, value)
+    };
+  }
+
   function get(key, fallback = null) {
-    const val = readJson(key, undefined);
+    const keyStr = String(key || "");
+    if (!keyStr) return fallback;
+
+    if (keyStr.includes(".")) {
+      const [rootKey, ...rest] = keyStr.split(".");
+      const rootVal = readJson(rootKey, undefined);
+      const effectiveRoot = rootVal !== undefined
+        ? rootVal
+        : (Object.prototype.hasOwnProperty.call(DEFAULT_STATE, rootKey) ? DEFAULT_STATE[rootKey] : undefined);
+      return getByPath(effectiveRoot, rest, fallback);
+    }
+
+    const val = readJson(keyStr, undefined);
     if (val === undefined) {
-      if (Object.prototype.hasOwnProperty.call(DEFAULT_STATE, key)) {
-        const def = DEFAULT_STATE[key];
+      if (Object.prototype.hasOwnProperty.call(DEFAULT_STATE, keyStr)) {
+        const def = DEFAULT_STATE[keyStr];
         return Array.isArray(def) ? [...def] : (def && typeof def === "object" ? { ...def } : def);
       }
       return fallback;
@@ -61,7 +99,22 @@
   }
 
   function set(key, value) {
-    return writeJson(key, value);
+    const keyStr = String(key || "");
+    if (!keyStr) return false;
+
+    if (keyStr.includes(".")) {
+      const [rootKey, ...rest] = keyStr.split(".");
+      const currentRoot = readJson(rootKey, undefined);
+      const baseRoot = currentRoot && typeof currentRoot === "object" && !Array.isArray(currentRoot)
+        ? currentRoot
+        : (Object.prototype.hasOwnProperty.call(DEFAULT_STATE, rootKey) && typeof DEFAULT_STATE[rootKey] === "object" && !Array.isArray(DEFAULT_STATE[rootKey])
+            ? { ...DEFAULT_STATE[rootKey] }
+            : {});
+      const updatedRoot = setByPath(baseRoot, rest, value);
+      return writeJson(rootKey, updatedRoot);
+    }
+
+    return writeJson(keyStr, value);
   }
 
   function getUserId() {
@@ -172,15 +225,13 @@
     });
   }
 
-  /**
-   * ส่งออกข้อมูลความก้าวหน้าทั้งหมดเป็น JSON Object ขนาดกะทัดรัดสำหรับย้ายเครื่อง
-   */
   function exportProgress() {
     return {
       schemaVersion: SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
       progress: {
         viewedMaterials: getViewedMaterials(),
+        flashcards: get("flashcards", {}),
         flashcardProgress: getFlashcardProgressMap(),
         quizBest: getQuizBestMap(),
         pinned: getPinnedChapters(),
@@ -189,9 +240,6 @@
     };
   }
 
-  /**
-   * นำเข้าข้อมูลความก้าวหน้าจาก JSON Object หรือ JSON String
-   */
   function importProgress(inputData) {
     const parsed = typeof inputData === "string" ? JSON.parse(inputData) : inputData;
     const source = parsed && typeof parsed === "object"
@@ -204,6 +252,9 @@
 
     if (source.viewedMaterials && typeof source.viewedMaterials === "object") {
       set("viewedMaterials", source.viewedMaterials);
+    }
+    if (source.flashcards && typeof source.flashcards === "object") {
+      set("flashcards", source.flashcards);
     }
     if (source.flashcardProgress && typeof source.flashcardProgress === "object") {
       set("flashcardProgress", source.flashcardProgress);
@@ -221,11 +272,9 @@
     return exportProgress();
   }
 
-  /**
-   * ล้างความก้าวหน้าทั้งหมด (คงค่าธีมและแคช bundle ไว้)
-   */
   function resetProgress() {
     set("viewedMaterials", {});
+    set("flashcards", {});
     set("flashcardProgress", {});
     set("quizBest", {});
     set("pinned", []);
