@@ -15,6 +15,7 @@ const SEARCH_DEBOUNCE_MS = (typeof APP_CONFIG !== "undefined" && APP_CONFIG.sear
 let currentBundle = null;
 let inflightBundlePromise = null;
 let isBundleLoaded = false;
+let consumedInitialPrefetch = false;
 
 const filterState = {
   courseCategory: "all",
@@ -57,8 +58,10 @@ function applyTheme(mode) {
   }
   const btn = document.getElementById("btnToggleTheme");
   if (btn) {
+    const label = isDark ? "เปลี่ยนเป็นโหมดสว่าง" : "เปลี่ยนเป็นโหมดมืด";
     btn.setAttribute("aria-pressed", String(isDark));
-    btn.textContent = isDark ? "โหมดสว่าง" : "โหมดมืด";
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("title", label);
   }
 }
 
@@ -136,13 +139,22 @@ function showBundleUpdateToast(freshData) {
   });
 }
 
-async function fetchBundleFromServer(_forceRefresh = false) {
+async function fetchBundleFromServer(usePrefetchIfAvailable = false) {
   if (inflightBundlePromise) {
     return inflightBundlePromise;
   }
 
   inflightBundlePromise = (async () => {
     try {
+      if (usePrefetchIfAvailable && !consumedInitialPrefetch && window.__SH_INITIAL_BUNDLE_PROMISE__) {
+        consumedInitialPrefetch = true;
+        try {
+          return await window.__SH_INITIAL_BUNDLE_PROMISE__;
+        } catch {
+          // หาก initial prefetch พลาด ให้ลอง fetch ใหม่อีกครั้งด้านล่าง
+        }
+      }
+
       const separator = GAS_WEB_APP_URL.includes("?") ? "&" : "?";
       const bustUrl = `${GAS_WEB_APP_URL}${separator}_t=${Date.now()}`;
       const res = await fetch(bustUrl, {
@@ -174,7 +186,7 @@ async function loadBundle(onRender, options = {}) {
       onRender(currentBundle, { source: "cache", savedAt: cached.savedAt });
     }
 
-    fetchBundleFromServer(false)
+    fetchBundleFromServer(true)
       .then((freshData) => {
         const prevSerialized = JSON.stringify(cached.data);
         const nextSerialized = JSON.stringify(freshData);
@@ -201,7 +213,7 @@ async function loadBundle(onRender, options = {}) {
   }
 
   try {
-    const freshData = await fetchBundleFromServer(true);
+    const freshData = await fetchBundleFromServer(!forceRefresh);
     writeBundleCache(freshData);
     currentBundle = freshData;
     isBundleLoaded = true;
@@ -550,19 +562,19 @@ function renderFileCard(file, options = {}) {
              class="rounded-xl sh-card bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-3.5">
       <div class="space-y-2">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border sh-soft-accent">
+          <div class="inline-flex items-center gap-1.5 text-sm font-semibold px-2.5 py-1 rounded-full border sh-soft-accent">
             <span aria-hidden="true">${getFileTypeIcon(fType)}</span>
             <span>${categoryHtml}</span>
           </div>
 
           <div class="flex items-center gap-1.5 flex-wrap">
             ${tagHtml ? `
-              <span class="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800">
+              <span class="inline-flex items-center text-sm font-semibold px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800">
                 ${tagHtml}
               </span>
             ` : ""}
             <span data-viewed-badge="${escapeHtml(matKey)}"
-                  class="${isViewed ? "inline-flex" : "hidden"} items-center text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200">
+                  class="${isViewed ? "inline-flex" : "hidden"} items-center text-sm font-medium px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200">
               เปิดดูแล้ว
             </span>
           </div>
@@ -576,13 +588,13 @@ function renderFileCard(file, options = {}) {
       <div class="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
         <button type="button"
                 data-preview-trigger="${escapeHtml(matKey)}"
-                class="flex-1 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
+                class="flex-1 inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
           ดู
         </button>
 
         ${file.downloadUrl ? `
           <a href="${escapeHtml(file.downloadUrl)}" target="_blank" rel="noopener noreferrer"
-             class="inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+             class="inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
             ดาวน์โหลด
           </a>
         ` : ""}
@@ -630,11 +642,11 @@ function renderDesktopSidebar(activeRoute) {
     return `
       <div data-course="${escapeHtml(theme.skin)}" class="space-y-1.5">
         <a href="#/course/${encodeURIComponent(course.courseKey)}"
-           class="flex items-center justify-between min-h-11 px-3 py-2 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+           class="flex items-center justify-between min-h-[44px] px-3 py-2 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
              isCourseActive ? "sh-soft-accent" : "border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200"
            }">
           <span class="truncate">${escapeHtml(course.subject || course.courseKey)} ${course.grade ? `(${escapeHtml(course.grade)})` : ""}</span>
-          <span class="text-xs opacity-75">${chapters.length} บท</span>
+          <span class="text-sm opacity-80">${chapters.length} บท</span>
         </a>
         <ul class="pl-3 space-y-1">
           ${chapters.map((ch, idx) => {
@@ -643,7 +655,7 @@ function renderDesktopSidebar(activeRoute) {
             return `
               <li>
                 <a href="#/course/${encodeURIComponent(course.courseKey)}/chapter/${idx}/${tab}"
-                   class="flex items-center min-h-11 px-3 py-1.5 rounded-xl text-sm transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+                   class="flex items-center min-h-[44px] px-3 py-1.5 rounded-xl text-sm transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                      isChActive
                        ? "sh-btn-accent font-medium"
                        : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
@@ -660,28 +672,33 @@ function renderDesktopSidebar(activeRoute) {
 }
 
 function updateBottomNavActive(route) {
-  const homeLink = document.getElementById("navHome");
-  const courseLink = document.getElementById("navCourses");
-  const savedLink = document.getElementById("navSaved");
-  const searchLink = document.getElementById("navSearch");
+  const navItems = [
+    { el: document.getElementById("navHome"), active: route.name === "home" },
+    { el: document.getElementById("navCourses"), active: route.name === "course" || route.name === "chapter" },
+    { el: document.getElementById("navSaved"), active: route.name === "saved" },
+    { el: document.getElementById("navSearch"), active: route.name === "search" }
+  ];
 
-  const activeCls = "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold";
-  const idleCls = "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800";
+  const activeCls = "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 font-semibold";
+  const idleCls = "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100";
 
-  [homeLink, courseLink, savedLink, searchLink].forEach((el) => {
+  navItems.forEach(({ el, active }) => {
     if (!el) return;
-    el.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${idleCls}`;
+    el.className = `flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 rounded-xl text-[14px] leading-tight whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? activeCls : idleCls}`;
+    if (active) {
+      el.setAttribute("aria-current", "page");
+    } else {
+      el.removeAttribute("aria-current");
+    }
   });
+}
 
-  if (route.name === "home" && homeLink) {
-    homeLink.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeCls}`;
-  } else if ((route.name === "course" || route.name === "chapter") && courseLink) {
-    courseLink.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeCls}`;
-  } else if (route.name === "saved" && savedLink) {
-    savedLink.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeCls}`;
-  } else if (route.name === "search" && searchLink) {
-    searchLink.className = `flex-1 flex items-center justify-center min-h-11 rounded-xl text-xs sm:text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeCls}`;
-  }
+function getSubjectStripeColor(courseKey) {
+  const theme = getCourseTheme(courseKey);
+  if (theme.skin === "social") return "#2563eb";
+  if (theme.skin === "law") return "#4338ca";
+  if (theme.skin === "finance") return "#047857";
+  return "#475569";
 }
 
 function renderHomeView(viewContainer) {
@@ -689,154 +706,108 @@ function renderHomeView(viewContainer) {
   const lastVisited = typeof store.getLastVisited === "function"
     ? store.getLastVisited()
     : store.get("lastVisited", null);
-  const pinnedList = typeof store.getPinnedChapters === "function"
-    ? store.getPinnedChapters()
-    : (store.get("pinned", []) || []);
 
   let continueCardHtml = "";
-  if (lastVisited && lastVisited.courseKey) {
-    const targetCourse = courses.find((c) => c.courseKey === lastVisited.courseKey);
+  const matchedCourse = lastVisited && lastVisited.courseKey
+    ? courses.find((c) => c.courseKey === lastVisited.courseKey)
+    : null;
+
+  if (matchedCourse) {
     const chapters = getChapters(lastVisited.courseKey);
     const chIdx = typeof lastVisited.chapterIndex === "number" && chapters[lastVisited.chapterIndex]
       ? lastVisited.chapterIndex
       : 0;
     const targetChapter = chapters[chIdx] || chapters[0];
     const theme = getCourseTheme(lastVisited.courseKey);
-    const relTime = formatRelativeThaiTime(lastVisited.at);
-
-    const tabLabelMap = {
-      materials: "สื่อการเรียน",
-      flashcards: "Flashcard",
-      quiz: "แบบทดสอบ"
-    };
     const activeTabKey = lastVisited.tab || "materials";
     const resumeHref = targetChapter
       ? `#/course/${encodeURIComponent(lastVisited.courseKey)}/chapter/${chIdx}/${activeTabKey}`
       : `#/course/${encodeURIComponent(lastVisited.courseKey)}`;
 
     continueCardHtml = `
-      <section data-course="${escapeHtml(theme.skin)}" aria-label="เรียนต่อจากที่ค้างไว้" class="rounded-xl sh-border-accent bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
-        <div class="space-y-1 min-w-0">
-          <div class="flex items-center gap-2 flex-wrap">
-            <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full border sh-soft-accent">
-              เรียนต่อ
-            </span>
-            ${relTime ? `<span class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(relTime)}</span>` : ""}
+      <section data-course="${escapeHtml(theme.skin)}" aria-label="เรียนต่อ" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[14px] font-semibold sh-text-accent truncate">เรียนต่อ</div>
+          <div class="text-[14px] font-bold text-slate-900 dark:text-slate-100 truncate">
+            ${escapeHtml(matchedCourse.subject || lastVisited.courseKey)}${targetChapter ? ` • ${escapeHtml(targetChapter.title)}` : ""}
           </div>
-          <h2 class="font-heading text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
-            ${escapeHtml(targetCourse?.subject || lastVisited.courseKey)}
-            ${targetChapter ? `— ${escapeHtml(targetChapter.title)}` : ""}
-          </h2>
-          <p class="text-xs text-slate-600 dark:text-slate-400">
-            แท็บล่าสุด: ${escapeHtml(tabLabelMap[activeTabKey] || activeTabKey)}
-          </p>
         </div>
         <a href="${resumeHref}"
-           class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
+           class="shrink-0 inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl text-[14px] font-semibold whitespace-nowrap sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
           เรียนต่อเลย
+        </a>
+      </section>
+    `;
+  } else {
+    const firstCourse = courses[0];
+    const startHref = firstCourse ? `#/course/${encodeURIComponent(firstCourse.courseKey)}` : "#/course/all";
+    const startLabel = firstCourse ? `เริ่มจากวิชา ${firstCourse.subject || firstCourse.courseKey}` : "เริ่มเรียน";
+    continueCardHtml = `
+      <section aria-label="ยินดีต้อนรับ" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[14px] font-bold text-slate-900 dark:text-slate-100 truncate">ยินดีต้อนรับสู่ห้องเรียนสังคมศึกษา</div>
+          <div class="text-[14px] text-slate-600 dark:text-slate-400 truncate">เลือกวิชาหรือเริ่มบทแรกได้ทันที</div>
+        </div>
+        <a href="${startHref}"
+           class="shrink-0 inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl text-[14px] font-semibold whitespace-nowrap bg-blue-600 hover:bg-blue-700 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+          ${escapeHtml(startLabel)}
         </a>
       </section>
     `;
   }
 
-  let examPrepHtml = "";
-  if (pinnedList.length > 0) {
-    examPrepHtml = `
-      <section aria-label="เตรียมสอบ (บทที่ปักหมุด)" class="space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">เตรียมสอบ</h2>
-          <a href="#/saved" class="text-xs sm:text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline">
-            ดูหน้าบันทึกทั้งหมด →
-          </a>
+  const compactCoursesHtml = courses.slice(0, 6).map((c) => {
+    const overallPct = getCourseOverallPercent(c.courseKey);
+    const stripeColor = getSubjectStripeColor(c.courseKey);
+    return `
+      <a href="#/course/${encodeURIComponent(c.courseKey)}"
+         style="border-left: 4px solid ${stripeColor};"
+         class="flex items-center justify-between gap-3 min-h-[64px] max-h-[72px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="text-[14px] font-bold text-slate-900 dark:text-slate-100 leading-snug truncate">
+            ${escapeHtml(c.subject || c.courseKey)}
+          </div>
+          <div class="flex items-center gap-2.5">
+            <span class="text-[14px] text-slate-600 dark:text-slate-400 whitespace-nowrap shrink-0">
+              ${c.chapterCount} บท • ${c.materialCount} สื่อ
+            </span>
+            <div class="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden shrink-0" aria-hidden="true">
+              <div class="h-full rounded-full" style="width: ${overallPct}%; background-color: ${stripeColor};"></div>
+            </div>
+          </div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          ${pinnedList.map((pin) => {
-            const theme = getCourseTheme(pin.courseKey);
-            const summary = getChapterProgressSummary(pin.courseKey, pin.chapterKey);
-            const href = `#/course/${encodeURIComponent(pin.courseKey)}/chapter/${pin.chapterIndex || 0}/quiz`;
-            return `
-              <a href="${href}"
-                 data-course="${escapeHtml(theme.skin)}"
-                 class="block rounded-xl sh-card bg-white dark:bg-slate-900 p-4 space-y-2 focus-visible:outline-none focus-visible:ring-2 sh-ring">
-                <div class="flex items-center justify-between gap-2 text-xs">
-                  <span class="font-semibold text-amber-800 dark:text-amber-300">📌 ${escapeHtml(pin.subject || pin.courseKey)}</span>
-                  <span class="font-bold text-slate-700 dark:text-slate-300">${summary.percent}%</span>
-                </div>
-                <h3 class="font-heading text-base font-bold text-slate-900 dark:text-slate-100 truncate">
-                  ${escapeHtml(pin.title || pin.chapterKey)}
-                </h3>
-                <p class="text-xs text-slate-500 dark:text-slate-400">
-                  สื่อ ${summary.viewedCount}/${summary.totalMaterials} • การ์ดจำได้ ${summary.knownCount}/${summary.totalFlashcards} • ควิซล่าสุด ${escapeHtml(summary.latestQuizText)}
-                </p>
-              </a>
-            `;
-          }).join("")}
-        </div>
-      </section>
+        <span class="text-[14px] font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0">
+          ${overallPct}%
+        </span>
+      </a>
     `;
-  }
+  }).join("");
 
   viewContainer.innerHTML = `
-    ${renderBreadcrumb([{ label: "หน้าแรก" }])}
-    <div class="space-y-6">
-      <section aria-label="ค้นหาสื่อการเรียนรู้" class="rounded-xl sh-box bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-2.5">
-        <label for="homeSearchInput" class="block font-heading text-base font-bold text-slate-900 dark:text-slate-100">
-          ค้นหาใบความรู้ วิดีโอ ภาพ หรือบทเรียน
-        </label>
-        <div class="flex flex-col sm:flex-row gap-2">
-          <input id="homeSearchInput" type="search" placeholder="พิมพ์คำค้นหา เช่น ศาสนา, รัฐศาสตร์, การออม..."
-                 class="flex-1 min-h-11 px-4 rounded-xl border-2 border-slate-900 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
-          <button id="homeSearchGoBtn" type="button"
-                  class="min-h-11 px-5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold hover:opacity-90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-            ค้นหา
-          </button>
-        </div>
-      </section>
+    <div class="space-y-3">
+      <!-- 1. ช่องค้นหาเดี่ยวพร้อมไอคอนแว่นขยาย (ไม่มีปุ่มค้นหา) -->
+      <div class="relative flex items-center">
+        <svg class="w-5 h-5 text-slate-500 dark:text-slate-400 pointer-events-none absolute left-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="M21 21l-4.35-4.35"></path>
+        </svg>
+        <label for="homeSearchInput" class="sr-only">ค้นหาสื่อการเรียนรู้</label>
+        <input id="homeSearchInput" type="search"
+               placeholder="ค้นหาใบความรู้ วิดีโอ หรือบทเรียน..."
+               class="w-full min-h-[44px] pl-11 pr-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[16px] text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
+      </div>
 
+      <!-- 2. การ์ดเรียนต่อ / ต้อนรับ -->
       ${continueCardHtml}
-      ${examPrepHtml}
 
-      <section aria-label="รายวิชา" class="space-y-3">
-        <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">รายวิชาทั้งหมด</h2>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          ${courses.map((c) => {
-            const theme = getCourseTheme(c.courseKey);
-            const overallPct = getCourseOverallPercent(c.courseKey);
-            return `
-              <a href="#/course/${encodeURIComponent(c.courseKey)}"
-                 data-course="${escapeHtml(theme.skin)}"
-                 class="group block rounded-xl sh-card bg-white dark:bg-slate-900 p-5 space-y-3 focus-visible:outline-none focus-visible:ring-2 sh-ring">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="inline-block text-xs font-semibold px-2.5 py-1 rounded-full border sh-soft-accent">
-                    ${escapeHtml(c.grade || "มัธยมศึกษา")}
-                  </span>
-                  <span class="text-xs font-bold text-slate-800 dark:text-slate-200">${overallPct}%</span>
-                </div>
-                <h3 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">
-                  ${escapeHtml(c.subject || c.courseKey)}
-                </h3>
-                <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
-                  <div class="h-full sh-btn-accent transition-all duration-200" style="width: ${overallPct}%"></div>
-                </div>
-                <p class="text-sm text-slate-600 dark:text-slate-400">
-                  ${c.chapterCount} บทเรียน • ${c.materialCount} สื่อ
-                </p>
-              </a>
-            `;
-          }).join("")}
-        </div>
+      <!-- 3. รายวิชาแบบแถวกะทัดรัด -->
+      <section aria-label="รายวิชา" class="space-y-2">
+        ${compactCoursesHtml}
       </section>
     </div>
   `;
 
   const searchInput = document.getElementById("homeSearchInput");
-  const searchGoBtn = document.getElementById("homeSearchGoBtn");
-
-  const goSearch = () => {
-    const q = (searchInput?.value || "").trim();
-    router.navigate(`/search?q=${encodeURIComponent(q)}`);
-  };
-
   if (searchInput) {
     searchInput.addEventListener("input", () => {
       clearTimeout(filterState.homeSearchTimer);
@@ -852,15 +823,9 @@ function renderHomeView(viewContainer) {
       if (e.key === "Enter") {
         e.preventDefault();
         clearTimeout(filterState.homeSearchTimer);
-        goSearch();
+        const q = searchInput.value.trim();
+        router.navigate(`/search?q=${encodeURIComponent(q)}`);
       }
-    });
-  }
-
-  if (searchGoBtn) {
-    searchGoBtn.addEventListener("click", () => {
-      clearTimeout(filterState.homeSearchTimer);
-      goSearch();
     });
   }
 }
@@ -909,7 +874,7 @@ function renderCourseView(viewContainer, courseKey) {
     <div data-course="${escapeHtml(theme.skin)}" class="space-y-6">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <span class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full border sh-soft-accent">
+          <span class="inline-block text-sm font-semibold px-2.5 py-0.5 rounded-full border sh-soft-accent">
             ${escapeHtml(chapters[0]?.grade || allCourseMaterials[0]?.grade || "")} • ความก้าวหน้ารวม ${courseOverallPct}%
           </span>
           <h2 class="font-heading text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
@@ -923,14 +888,14 @@ function renderCourseView(viewContainer, courseKey) {
         <div class="flex flex-col sm:flex-row gap-3">
           <input id="courseLocalSearch" type="search" value="${escapeHtml(filterState.courseKeyword)}"
                  placeholder="ค้นหาชื่อไฟล์ บทเรียน หรือป้ายกำกับในวิชานี้..."
-                 class="flex-1 min-h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 sh-ring" />
+                 class="flex-1 min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 sh-ring" />
 
           <div class="flex flex-wrap gap-1.5" role="group" aria-label="กรองตามประเภทไฟล์">
             ${fileTypeOptions.map((opt) => {
               const active = filterState.courseFileType === opt.key;
               return `
                 <button type="button" data-filetype-btn="${opt.key}"
-                        class="min-h-11 px-3.5 rounded-xl text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+                        class="min-h-[44px] px-3.5 rounded-xl text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                           active
                             ? "sh-btn-accent border-transparent"
                             : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -945,7 +910,7 @@ function renderCourseView(viewContainer, courseKey) {
         ${actualCategories.length > 0 ? `
           <div class="flex items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="กรองตามหมวดหมู่">
             <button type="button" data-category-chip="all"
-                    class="shrink-0 min-h-11 px-3.5 rounded-full text-xs sm:text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+                    class="shrink-0 min-h-[44px] px-3.5 rounded-full text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                       filterState.courseCategory === "all"
                         ? "sh-soft-accent font-semibold"
                         : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -956,7 +921,7 @@ function renderCourseView(viewContainer, courseKey) {
               const active = filterState.courseCategory === cat;
               return `
                 <button type="button" data-category-chip="${escapeHtml(cat)}"
-                        class="shrink-0 min-h-11 px-3.5 rounded-full text-xs sm:text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+                        class="shrink-0 min-h-[44px] px-3.5 rounded-full text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                           active
                             ? "sh-soft-accent font-semibold"
                             : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -1029,12 +994,12 @@ function renderCourseView(viewContainer, courseKey) {
           return `
             <article class="rounded-xl sh-card bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col justify-between gap-4">
               <div class="space-y-2">
-                <div class="flex items-center justify-between gap-2 text-xs font-semibold sh-text-accent">
+                <div class="flex items-center justify-between gap-2 text-sm font-semibold sh-text-accent">
                   <span>บทที่ ${idx + 1} • ${summary.percent}%</span>
                   <button type="button"
                           data-pin-chapter-key="${escapeHtml(ch.chapterKey)}"
                           data-pin-chapter-index="${idx}"
-                          class="min-h-11 px-3 rounded-xl border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+                          class="min-h-[44px] px-3 rounded-xl border text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                             isPinned
                               ? "border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200"
                               : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -1051,22 +1016,22 @@ function renderCourseView(viewContainer, courseKey) {
                   <div class="h-full sh-btn-accent transition-all duration-200" style="width: ${summary.percent}%"></div>
                 </div>
 
-                <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                   สื่อ ${summary.viewedCount}/${summary.totalMaterials} • การ์ดจำได้ ${summary.knownCount}/${summary.totalFlashcards} • ควิซล่าสุด ${escapeHtml(summary.latestQuizText)}
                 </p>
               </div>
 
               <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/materials"
-                   class="flex-1 inline-flex items-center justify-center min-h-11 px-3.5 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
+                   class="flex-1 inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
                   เข้าสู่บทเรียน
                 </a>
                 <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/flashcards"
-                   class="inline-flex items-center justify-center min-h-11 px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                   class="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
                   การ์ด
                 </a>
                 <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/quiz"
-                   class="inline-flex items-center justify-center min-h-11 px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                   class="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
                   ควิซ
                 </a>
               </div>
@@ -1201,16 +1166,16 @@ function renderChapterView(viewContainer, params) {
   ];
 
   const stickyTabsHtml = `
-    <div class="sticky top-[57px] sm:top-[65px] z-20 -mx-4 px-4 py-2 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div class="sticky top-[56px] sm:top-[64px] z-20 -mx-4 px-4 py-2 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
       <div class="flex items-center gap-2 overflow-x-auto" role="tablist" aria-label="หมวดเนื้อหาในบทเรียน">
         ${tabDefinitions.map((t) => {
           const isCurrent = activeTab === t.key;
           if (t.disabled) {
             return `
               <button type="button" disabled aria-disabled="true" title="${escapeHtml(t.emptyReason)}"
-                      class="shrink-0 inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 text-slate-400 dark:text-slate-600 cursor-not-allowed">
+                      class="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 text-slate-400 dark:text-slate-600 cursor-not-allowed">
                 <span>${escapeHtml(t.label)}</span>
-                <span class="text-xs">(0 • ${escapeHtml(t.emptyReason)})</span>
+                <span class="text-sm">(0 • ${escapeHtml(t.emptyReason)})</span>
               </button>
             `;
           }
@@ -1218,13 +1183,13 @@ function renderChapterView(viewContainer, params) {
           const href = `#/course/${encodeURIComponent(courseKey)}/chapter/${chapterIndex}/${t.key}`;
           return `
             <a href="${href}" role="tab" aria-selected="${isCurrent}"
-               class="shrink-0 inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+               class="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                  isCurrent
                    ? "sh-btn-accent border-transparent"
                    : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                }">
               <span>${escapeHtml(t.label)}</span>
-              <span class="text-xs px-1.5 py-0.5 rounded-full ${isCurrent ? "bg-white/20 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"}">
+              <span class="text-sm px-1.5 py-0.5 rounded-full ${isCurrent ? "bg-white/20 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"}">
                 ${t.count}
               </span>
             </a>
@@ -1266,7 +1231,7 @@ function renderChapterView(viewContainer, params) {
 
     <section data-course="${escapeHtml(theme.skin)}" class="space-y-4">
       <div>
-        <span class="text-xs font-semibold sh-text-accent">บทที่ ${chapterIndex + 1}</span>
+        <span class="text-sm font-semibold sh-text-accent">บทที่ ${chapterIndex + 1}</span>
         <h2 class="font-heading text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
           ${escapeHtml(chapter.title)}
         </h2>
@@ -1341,12 +1306,12 @@ function renderSavedView(viewContainer) {
             ${escapeHtml(targetCourse?.subject || lastVisited.courseKey)}
             ${targetChapter ? `— ${escapeHtml(targetChapter.title)}` : ""}
           </p>
-          <p class="text-xs text-slate-500 dark:text-slate-400">
+          <p class="text-sm text-slate-600 dark:text-slate-400">
             ${relTime ? `เข้าชมล่าสุด: ${escapeHtml(relTime)}` : ""}
           </p>
         </div>
         <a href="${resumeHref}"
-           class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold sh-btn-accent">
+           class="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl text-sm font-semibold sh-btn-accent">
           เรียนต่อ
         </a>
       </div>
@@ -1364,16 +1329,16 @@ function renderSavedView(viewContainer) {
           return `
             <article data-course="${escapeHtml(theme.skin)}" class="rounded-xl sh-card bg-slate-50 dark:bg-slate-950 p-4 flex flex-col justify-between gap-3">
               <div class="space-y-1">
-                <span class="text-xs font-semibold sh-text-accent">${escapeHtml(pin.subject || pin.courseKey)} • ${summary.percent}%</span>
+                <span class="text-sm font-semibold sh-text-accent">${escapeHtml(pin.subject || pin.courseKey)} • ${summary.percent}%</span>
                 <h4 class="font-heading text-base font-bold text-slate-900 dark:text-slate-100">${escapeHtml(pin.title || pin.chapterKey)}</h4>
-                <p class="text-xs text-slate-500 dark:text-slate-400">
+                <p class="text-sm text-slate-600 dark:text-slate-400">
                   สื่อ ${summary.viewedCount}/${summary.totalMaterials} • การ์ด ${summary.knownCount}/${summary.totalFlashcards} • ควิซ ${escapeHtml(summary.latestQuizText)}
                 </p>
               </div>
               <div class="flex items-center gap-2">
-                <a href="${chHref}" class="flex-1 inline-flex items-center justify-center min-h-11 px-3 rounded-xl text-sm font-semibold sh-btn-accent">เปิดบทเรียน</a>
+                <a href="${chHref}" class="flex-1 inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-semibold sh-btn-accent">เปิดบทเรียน</a>
                 <button type="button" data-unpin-key="${escapeHtml(pin.chapterKey)}"
-                        class="min-h-11 px-3 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        class="min-h-[44px] px-3 rounded-xl text-sm font-semibold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
                   เอาออก
                 </button>
               </div>
@@ -1399,23 +1364,23 @@ function renderSavedView(viewContainer) {
 
       <section class="rounded-xl sh-box bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3">
         <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">ย้ายข้อมูลความก้าวหน้าและรีเซ็ต</h2>
-        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+        <p class="text-sm text-slate-600 dark:text-slate-400">
           ส่งออกเป็นไฟล์ JSON ขนาดเล็กเพื่อนำไปนำเข้าบนอุปกรณ์อื่นได้โดยไม่ต้องเข้าสู่ระบบ
         </p>
 
         <div class="flex flex-wrap items-center gap-2.5 pt-1">
           <button id="btnExportProgress" type="button"
-                  class="min-h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+                  class="min-h-[44px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
             ส่งออก JSON
           </button>
 
-          <label class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition">
+          <label class="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition">
             <span>นำเข้า JSON</span>
             <input id="inputImportProgressFile" type="file" accept="application/json,.json" class="sr-only" />
           </label>
 
           <button id="btnResetProgress" type="button"
-                  class="min-h-11 px-4 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-sm font-semibold hover:bg-rose-100 dark:hover:bg-rose-900/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400">
+                  class="min-h-[44px] px-4 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-sm font-semibold hover:bg-rose-100 dark:hover:bg-rose-900/60 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400">
             ล้างความก้าวหน้า
           </button>
         </div>
@@ -1504,9 +1469,9 @@ function renderSearchView(viewContainer, queryObj) {
         <div class="flex flex-col sm:flex-row gap-2">
           <input id="searchPageInput" type="search" value="${escapeHtml(initialQuery)}"
                  placeholder="พิมพ์คำค้นหา (ค้นจากชื่อไฟล์ บทเรียน หมวด และป้ายกำกับ)..."
-                 class="flex-1 min-h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
+                 class="flex-1 min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
           <button id="searchClearBtn" type="button"
-                  class="min-h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                  class="min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
             ล้างคำค้นหา
           </button>
         </div>
@@ -1569,7 +1534,7 @@ function renderSearchView(viewContainer, queryObj) {
               <h3 class="font-heading text-base sm:text-lg font-bold sh-text-accent">
                 ${escapeHtml(group.subject)} ${group.grade ? `(${escapeHtml(group.grade)})` : ""}
               </h3>
-              <span class="text-xs text-slate-500 dark:text-slate-400">${group.items.length} รายการ</span>
+              <span class="text-sm text-slate-600 dark:text-slate-400">${group.items.length} รายการ</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               ${group.items.map((file) => renderFileCard(file, {
@@ -1629,7 +1594,7 @@ function renderFriendlyLoadError(viewContainer) {
         สัญญาณเน็ตอาจไม่เสถียรหรือระบบกำลังตอบสนองช้า กรุณาลองใหม่อีกครั้ง
       </p>
       <button id="btnRetryLoadBundle" type="button"
-              class="inline-flex items-center justify-center min-h-11 px-5 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
+              class="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
         ลองอีกครั้ง
       </button>
     </div>
@@ -1639,13 +1604,16 @@ function renderFriendlyLoadError(viewContainer) {
   if (retryBtn) {
     retryBtn.addEventListener("click", async () => {
       retryBtn.disabled = true;
-      retryBtn.textContent = "กำลังลองใหม่...";
+      const prevAria = retryBtn.getAttribute("aria-label");
+      retryBtn.setAttribute("aria-label", "กำลังลองใหม่");
       try {
         await loadBundle((bundle) => {
           currentBundle = bundle;
           executeRouteRender();
         }, { forceRefresh: true });
       } catch {
+        retryBtn.disabled = false;
+        retryBtn.setAttribute("aria-label", prevAria || "ลองอีกครั้ง");
         renderFriendlyLoadError(viewContainer);
       }
     });
@@ -1770,9 +1738,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   const btnRefresh = document.getElementById("btnRefresh");
   if (btnRefresh) {
     btnRefresh.addEventListener("click", async () => {
-      const originalText = btnRefresh.textContent;
       btnRefresh.disabled = true;
-      btnRefresh.textContent = "กำลังโหลด...";
+      btnRefresh.classList.add("opacity-60");
       try {
         await loadBundle((fresh) => {
           currentBundle = fresh;
@@ -1787,7 +1754,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
       } finally {
         btnRefresh.disabled = false;
-        btnRefresh.textContent = originalText || "รีเฟรช";
+        btnRefresh.classList.remove("opacity-60");
       }
     });
   }
