@@ -12,6 +12,11 @@ const BUNDLE_TTL_MS = (typeof APP_CONFIG !== "undefined" && APP_CONFIG.bundleTtl
 const SEARCH_DEBOUNCE_MS = (typeof APP_CONFIG !== "undefined" && APP_CONFIG.searchDebounceMs)
   || 200;
 
+const FLASHCARD_SEC_PER_CARD = (typeof APP_CONFIG !== "undefined" && Number(APP_CONFIG.flashcardSecondsPerCard))
+  || 20;
+const QUIZ_SEC_PER_QUESTION = (typeof APP_CONFIG !== "undefined" && Number(APP_CONFIG.quizSecondsPerQuestion))
+  || 40;
+
 let currentBundle = null;
 let inflightBundlePromise = null;
 let isBundleLoaded = false;
@@ -21,6 +26,7 @@ const filterState = {
   courseCategory: "all",
   courseFileType: "all",
   courseKeyword: "",
+  courseFiltersExpanded: false,
   homeSearchTimer: null,
   courseSearchTimer: null,
   searchPageTimer: null
@@ -248,17 +254,32 @@ async function postToGas(payload) {
 }
 
 // ==========================================
-// 3. Grouping, Sorting & Client Search Helpers
+// 3. Grouping, Sorting, Title Cleaning & Search Helpers
 // ==========================================
+function cleanTitle(rawTitle) {
+  const original = String(rawTitle || "");
+  if (!original.trim()) return "";
+  const cleaned = original
+    .trim()
+    .replace(/^\d+[\s._\-–—:.)]+/u, "")
+    .replace(/^[._\-–—]+/u, "")
+    .trim();
+  return cleaned || original.trim();
+}
+
 function extractLeadingNumber(str) {
   const match = String(str || "").trim().match(/^(\d+)/);
   return match ? parseInt(match[1], 10) : 9999;
 }
 
 function formatDisplayChapter(chapterRaw) {
-  return String(chapterRaw || "")
-    .trim()
-    .replace(/^\d+[\s._-]*/, "") || String(chapterRaw || "").trim();
+  return cleanTitle(chapterRaw);
+}
+
+function isPriorityPreExamTag(tagVal) {
+  const t = String(tagVal || "").trim().toLowerCase();
+  if (!t) return false;
+  return t.includes("ควรอ่านก่อนสอบ") || t.includes("ก่อนสอบ") || t.includes("สำคัญ");
 }
 
 function getCourses() {
@@ -333,14 +354,22 @@ function getMaterials(courseKey, chapterKey) {
       return matchCourse && matchChapter;
     })
     .sort((a, b) => {
-      const orderA = a.order != null && a.order !== "" && !Number.isNaN(Number(a.order))
-        ? Number(a.order)
-        : 9999;
-      const orderB = b.order != null && b.order !== "" && !Number.isNaN(Number(b.order))
-        ? Number(b.order)
-        : 9999;
-      if (orderA !== orderB) return orderA - orderB;
-      return String(a.title || "").localeCompare(String(b.title || ""), "th");
+      const aPrio = isPriorityPreExamTag(a.tag) ? 0 : 1;
+      const bPrio = isPriorityPreExamTag(b.tag) ? 0 : 1;
+      if (aPrio !== bPrio) return aPrio - bPrio;
+
+      const hasOrderA = a.order != null && String(a.order).trim() !== "" && !Number.isNaN(Number(a.order));
+      const hasOrderB = b.order != null && String(b.order).trim() !== "" && !Number.isNaN(Number(b.order));
+      if (hasOrderA && hasOrderB) {
+        const diff = Number(a.order) - Number(b.order);
+        if (diff !== 0) return diff;
+      } else if (hasOrderA !== hasOrderB) {
+        return hasOrderA ? -1 : 1;
+      }
+
+      const nameA = cleanTitle(a.title || "");
+      const nameB = cleanTitle(b.title || "");
+      return nameA.localeCompare(nameB, "th");
     });
 }
 
@@ -392,6 +421,7 @@ function searchMaterialsInMemory(rawQuery, materialsList = null) {
   return sourceList.filter((item) => {
     const haystack = normalizeSearchText([
       item.title || "",
+      cleanTitle(item.title || ""),
       formatDisplayChapter(item.chapter || ""),
       item.chapter || "",
       item.category || "",
@@ -403,7 +433,7 @@ function searchMaterialsInMemory(rawQuery, materialsList = null) {
 }
 
 // ==========================================
-// 4. Progress & Relative Time Helpers (via store API)
+// 4. Progress, Review Path & Time Estimates (via store API)
 // ==========================================
 function formatRelativeThaiTime(timestampMs) {
   const ts = Number(timestampMs);
@@ -428,6 +458,31 @@ function formatRelativeThaiTime(timestampMs) {
   return target.toLocaleDateString("th-TH", { day: "numeric", month: "short" });
 }
 
+function estimateMinutes(count, secPerItem) {
+  const n = Number(count) || 0;
+  if (n <= 0) return 0;
+  return Math.max(1, Math.ceil((n * secPerItem) / 60));
+}
+
+function formatFlashcardWorkloadLabel(count) {
+  const n = Number(count) || 0;
+  if (n <= 0) return "การ์ด 0 ใบ";
+  const mins = estimateMinutes(n, FLASHCARD_SEC_PER_CARD);
+  return `การ์ด ${n} ใบ ราว ${mins} นาที`;
+}
+
+function formatQuizWorkloadLabel(count) {
+  const n = Number(count) || 0;
+  if (n <= 0) return "ควิซ 0 ข้อ";
+  const mins = estimateMinutes(n, QUIZ_SEC_PER_QUESTION);
+  return `ควิซ ${n} ข้อ ราว ${mins} นาที`;
+}
+
+function formatMaterialWorkloadLabel(count) {
+  const n = Number(count) || 0;
+  return `สื่อ ${n} ไฟล์`;
+}
+
 function getChapterProgressSummary(courseKey, chapterKey) {
   const materials = getMaterials(courseKey, chapterKey);
   const flashcards = getFlashcards(chapterKey);
@@ -437,10 +492,29 @@ function getChapterProgressSummary(courseKey, chapterKey) {
     ? store.getViewedMaterials()
     : (store.get("viewedMaterials", {}) || {});
 
-  const viewedCount = materials.filter((m) => {
-    const k = String(m.id || m.drive_id || m.title);
-    return Boolean(viewedMap && viewedMap[k]);
-  }).length;
+  const getMatKey = (m) => String(m.id || m.drive_id || m.title);
+  const isMatViewed = (m) => Boolean(viewedMap && viewedMap[getMatKey(m)]);
+
+  const viewedCount = materials.filter(isMatViewed).length;
+  const priorityMaterials = materials.filter((m) => isPriorityPreExamTag(m.tag));
+  const viewedPriorityCount = priorityMaterials.filter(isMatViewed).length;
+
+  let materialsStatus = "not_started";
+  if (materials.length > 0) {
+    if (priorityMaterials.length > 0) {
+      if (viewedPriorityCount >= priorityMaterials.length && viewedCount > 0) {
+        materialsStatus = "completed";
+      } else if (viewedCount > 0) {
+        materialsStatus = "in_progress";
+      }
+    } else {
+      if (viewedCount >= materials.length) {
+        materialsStatus = "completed";
+      } else if (viewedCount > 0) {
+        materialsStatus = "in_progress";
+      }
+    }
+  }
 
   const knownIds = typeof store.getChapterKnownCardIds === "function"
     ? store.getChapterKnownCardIds(chapterKey)
@@ -450,6 +524,16 @@ function getChapterProgressSummary(courseKey, chapterKey) {
     ? knownIds.filter((id) => cardIdSet.has(String(id))).length
     : 0;
 
+  let flashcardsStatus = "not_started";
+  if (flashcards.length > 0) {
+    const ratio = knownCount / flashcards.length;
+    if (ratio >= 0.8) {
+      flashcardsStatus = "completed";
+    } else if (knownCount > 0) {
+      flashcardsStatus = "in_progress";
+    }
+  }
+
   const quizBestMap = typeof store.getQuizBestMap === "function"
     ? store.getQuizBestMap()
     : (store.get("quizBest", {}) || {});
@@ -458,7 +542,43 @@ function getChapterProgressSummary(courseKey, chapterKey) {
     ? (typeof qRecord.latestScore === "number"
         ? `${qRecord.latestScore}/${qRecord.total}`
         : `${qRecord.score}/${qRecord.total}`)
-    : "-";
+    : "ยังไม่ได้ทำ";
+
+  let quizStatus = "not_started";
+  if (quizzes.length > 0 && qRecord) {
+    quizStatus = "completed";
+  }
+
+  const steps = [];
+  if (materials.length > 0) {
+    steps.push({
+      stepNumber: 1,
+      badge: "①",
+      key: "materials",
+      label: "อ่านสื่อ",
+      status: materialsStatus
+    });
+  }
+  if (flashcards.length > 0) {
+    steps.push({
+      stepNumber: 2,
+      badge: "②",
+      key: "flashcards",
+      label: "ท่องการ์ด",
+      status: flashcardsStatus
+    });
+  }
+  if (quizzes.length > 0) {
+    steps.push({
+      stepNumber: 3,
+      badge: "③",
+      key: "quiz",
+      label: "ทำควิซ",
+      status: quizStatus
+    });
+  }
+
+  const nextIncompleteStep = steps.find((s) => s.status !== "completed") || null;
 
   const ratios = [];
   if (materials.length > 0) ratios.push(viewedCount / materials.length);
@@ -479,7 +599,10 @@ function getChapterProgressSummary(courseKey, chapterKey) {
     totalFlashcards: flashcards.length,
     totalQuizzes: quizzes.length,
     latestQuizText,
-    percent
+    percent,
+    steps,
+    nextIncompleteStep,
+    allStepsCompleted: steps.length > 0 && !nextIncompleteStep
   };
 }
 
@@ -507,7 +630,7 @@ function getFileTypeLabel(fileType = "") {
   const t = String(fileType).toLowerCase();
   if (t === "pdf") return "PDF";
   if (t === "video") return "วิดีโอ";
-  if (t === "image") return "รูปภาพ";
+  if (t === "image" || t === "ภาพ") return "ภาพ";
   return fileType || "ไฟล์";
 }
 
@@ -544,16 +667,20 @@ function renderFileCard(file, options = {}) {
   }
 
   const fType = file.fileType || file.category || "other";
+  const typeLabel = getFileTypeLabel(fType);
   const viewedMap = typeof store.getViewedMaterials === "function"
     ? store.getViewedMaterials()
     : (store.get("viewedMaterials", {}) || {});
   const matKey = String(file.id || file.drive_id || file.title);
   const isViewed = Boolean(viewedMap && viewedMap[matKey]);
 
-  const titleHtml = highlightQuery ? highlightText(file.title, highlightQuery) : escapeHtml(file.title);
-  const categoryHtml = highlightQuery ? highlightText(file.category || getFileTypeLabel(fType), highlightQuery) : escapeHtml(file.category || getFileTypeLabel(fType));
-  const tagHtml = file.tag
-    ? (highlightQuery ? highlightText(file.tag, highlightQuery) : escapeHtml(file.tag))
+  const displayTitle = cleanTitle(file.title);
+  const titleHtml = highlightQuery ? highlightText(displayTitle, highlightQuery) : escapeHtml(displayTitle);
+  const typeHtml = highlightQuery ? highlightText(typeLabel, highlightQuery) : escapeHtml(typeLabel);
+  const hasTag = Boolean(String(file.tag || "").trim());
+  const isPriorityTag = isPriorityPreExamTag(file.tag);
+  const tagHtml = hasTag
+    ? (highlightQuery ? highlightText(String(file.tag).trim(), highlightQuery) : escapeHtml(String(file.tag).trim()))
     : "";
 
   return `
@@ -564,12 +691,16 @@ function renderFileCard(file, options = {}) {
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="inline-flex items-center gap-1.5 text-sm font-semibold px-2.5 py-1 rounded-full border sh-soft-accent">
             <span aria-hidden="true">${getFileTypeIcon(fType)}</span>
-            <span>${categoryHtml}</span>
+            <span>${typeHtml}</span>
           </div>
 
           <div class="flex items-center gap-1.5 flex-wrap">
-            ${tagHtml ? `
-              <span class="inline-flex items-center text-sm font-semibold px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800">
+            ${hasTag ? `
+              <span class="inline-flex items-center text-sm font-bold px-2.5 py-1 rounded-full ${
+                isPriorityTag
+                  ? "bg-amber-200 dark:bg-amber-800/80 text-amber-950 dark:text-amber-100 border border-amber-400 dark:border-amber-600"
+                  : "bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800"
+              }">
                 ${tagHtml}
               </span>
             ` : ""}
@@ -594,8 +725,14 @@ function renderFileCard(file, options = {}) {
 
         ${file.downloadUrl ? `
           <a href="${escapeHtml(file.downloadUrl)}" target="_blank" rel="noopener noreferrer"
-             class="inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-            ดาวน์โหลด
+             aria-label="ดาวน์โหลด ${escapeHtml(displayTitle)}"
+             title="ดาวน์โหลด"
+             class="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
           </a>
         ` : ""}
       </div>
@@ -785,7 +922,6 @@ function renderHomeView(viewContainer) {
 
   viewContainer.innerHTML = `
     <div class="space-y-3">
-      <!-- 1. ช่องค้นหาเดี่ยวพร้อมไอคอนแว่นขยาย (ไม่มีปุ่มค้นหา) -->
       <div class="relative flex items-center">
         <svg class="w-5 h-5 text-slate-500 dark:text-slate-400 pointer-events-none absolute left-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="8"></circle>
@@ -797,10 +933,8 @@ function renderHomeView(viewContainer) {
                class="w-full min-h-[44px] pl-11 pr-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[16px] text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" />
       </div>
 
-      <!-- 2. การ์ดเรียนต่อ / ต้อนรับ -->
       ${continueCardHtml}
 
-      <!-- 3. รายวิชาแบบแถวกะทัดรัด -->
       <section aria-label="รายวิชา" class="space-y-2">
         ${compactCoursesHtml}
       </section>
@@ -830,6 +964,30 @@ function renderHomeView(viewContainer) {
   }
 }
 
+function shouldShowCategoryChips(allMaterials) {
+  const nonEmptyCategories = [...new Set(
+    (allMaterials || [])
+      .map((m) => String(m.category || "").trim())
+      .filter(Boolean)
+  )];
+
+  if (nonEmptyCategories.length <= 1) return false;
+
+  const fileTypeSet = new Set(
+    (allMaterials || [])
+      .map((m) => getFileTypeLabel(m.fileType || m.category || "").trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  const hasDistinctCategory = nonEmptyCategories.some((cat) => {
+    const normCat = cat.toLowerCase();
+    const mappedType = getFileTypeLabel(cat).trim().toLowerCase();
+    return !fileTypeSet.has(normCat) && !fileTypeSet.has(mappedType);
+  });
+
+  return hasDistinctCategory;
+}
+
 function renderCourseView(viewContainer, courseKey) {
   const chapters = getChapters(courseKey);
   const allCourseMaterials = getMaterials(courseKey, "all");
@@ -852,9 +1010,10 @@ function renderCourseView(viewContainer, courseKey) {
     return;
   }
 
-  const actualCategories = [...new Set(
-    allCourseMaterials.map((m) => String(m.category || "").trim()).filter(Boolean)
-  )];
+  const showCategoryChips = shouldShowCategoryChips(allCourseMaterials);
+  const actualCategories = showCategoryChips
+    ? [...new Set(allCourseMaterials.map((m) => String(m.category || "").trim()).filter(Boolean))]
+    : [];
 
   const fileTypeOptions = [
     { key: "all", label: "ทั้งหมด" },
@@ -864,6 +1023,16 @@ function renderCourseView(viewContainer, courseKey) {
   ];
 
   const courseOverallPct = getCourseOverallPercent(courseKey);
+  const lastVisited = typeof store.getLastVisited === "function"
+    ? store.getLastVisited()
+    : store.get("lastVisited", null);
+  const recentChapterKey = lastVisited && lastVisited.courseKey === courseKey
+    ? String(lastVisited.chapterKey || "")
+    : "";
+
+  const activeFilterCount =
+    (filterState.courseFileType !== "all" ? 1 : 0) +
+    (showCategoryChips && filterState.courseCategory !== "all" ? 1 : 0);
 
   viewContainer.innerHTML = `
     ${renderBreadcrumb([
@@ -871,7 +1040,7 @@ function renderCourseView(viewContainer, courseKey) {
       { label: courseTitle }
     ])}
 
-    <div data-course="${escapeHtml(theme.skin)}" class="space-y-6">
+    <div data-course="${escapeHtml(theme.skin)}" class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <span class="inline-block text-sm font-semibold px-2.5 py-0.5 rounded-full border sh-soft-accent">
@@ -884,12 +1053,27 @@ function renderCourseView(viewContainer, courseKey) {
         <span class="text-sm text-slate-600 dark:text-slate-400">${chapters.length} บทเรียน • ${allCourseMaterials.length} สื่อ</span>
       </div>
 
-      <section aria-label="ตัวกรองและค้นหาในรายวิชา" class="rounded-xl sh-box bg-white dark:bg-slate-900 p-4 space-y-3.5">
-        <div class="flex flex-col sm:flex-row gap-3">
+      <section aria-label="ค้นหาและกรองในรายวิชา" class="rounded-xl sh-box bg-white dark:bg-slate-900 p-3 space-y-2.5">
+        <div class="flex items-center gap-2">
+          <label for="courseLocalSearch" class="sr-only">ค้นหาในรายวิชา</label>
           <input id="courseLocalSearch" type="search" value="${escapeHtml(filterState.courseKeyword)}"
-                 placeholder="ค้นหาชื่อไฟล์ บทเรียน หรือป้ายกำกับในวิชานี้..."
-                 class="flex-1 min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 sh-ring" />
+                 placeholder="ค้นหาชื่อไฟล์ บทเรียน หรือป้ายกำกับ..."
+                 class="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-base text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 sh-ring" />
 
+          <button id="btnToggleCourseFilters" type="button"
+                  aria-expanded="${String(filterState.courseFiltersExpanded)}"
+                  aria-controls="courseCollapsibleFilters"
+                  class="shrink-0 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+                    filterState.courseFiltersExpanded || activeFilterCount > 0
+                      ? "sh-soft-accent"
+                      : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  }">
+            <span>ตัวกรอง</span>
+            ${activeFilterCount > 0 ? `<span class="text-xs px-1.5 py-0.5 rounded-full bg-blue-600 text-white">${activeFilterCount}</span>` : ""}
+          </button>
+        </div>
+
+        <div id="courseCollapsibleFilters" class="${filterState.courseFiltersExpanded ? "space-y-2.5 pt-1" : "hidden"}">
           <div class="flex flex-wrap gap-1.5" role="group" aria-label="กรองตามประเภทไฟล์">
             ${fileTypeOptions.map((opt) => {
               const active = filterState.courseFileType === opt.key;
@@ -905,33 +1089,33 @@ function renderCourseView(viewContainer, courseKey) {
               `;
             }).join("")}
           </div>
-        </div>
 
-        ${actualCategories.length > 0 ? `
-          <div class="flex items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="กรองตามหมวดหมู่">
-            <button type="button" data-category-chip="all"
-                    class="shrink-0 min-h-[44px] px-3.5 rounded-full text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
-                      filterState.courseCategory === "all"
-                        ? "sh-soft-accent font-semibold"
-                        : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                    }">
-              ทุกหมวด
-            </button>
-            ${actualCategories.map((cat) => {
-              const active = filterState.courseCategory === cat;
-              return `
-                <button type="button" data-category-chip="${escapeHtml(cat)}"
-                        class="shrink-0 min-h-[44px] px-3.5 rounded-full text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
-                          active
-                            ? "sh-soft-accent font-semibold"
-                            : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                        }">
-                  ${escapeHtml(cat)}
-                </button>
-              `;
-            }).join("")}
-          </div>
-        ` : ""}
+          ${showCategoryChips ? `
+            <div class="flex items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="กรองตามหมวดหมู่">
+              <button type="button" data-category-chip="all"
+                      class="shrink-0 min-h-[44px] px-3.5 rounded-full text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+                        filterState.courseCategory === "all"
+                          ? "sh-soft-accent font-semibold"
+                          : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      }">
+                ทุกหมวด
+              </button>
+              ${actualCategories.map((cat) => {
+                const active = filterState.courseCategory === cat;
+                return `
+                  <button type="button" data-category-chip="${escapeHtml(cat)}"
+                          class="shrink-0 min-h-[44px] px-3.5 rounded-full text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+                            active
+                              ? "sh-soft-accent font-semibold"
+                              : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          }">
+                    ${escapeHtml(cat)}
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          ` : ""}
+        </div>
       </section>
 
       <div id="courseDynamicArea" class="space-y-4"></div>
@@ -945,7 +1129,7 @@ function renderCourseView(viewContainer, courseKey) {
     const hasActiveFilter =
       Boolean(normalizeSearchText(filterState.courseKeyword)) ||
       filterState.courseFileType !== "all" ||
-      filterState.courseCategory !== "all";
+      (showCategoryChips && filterState.courseCategory !== "all");
 
     if (hasActiveFilter) {
       let matched = allCourseMaterials;
@@ -953,7 +1137,7 @@ function renderCourseView(viewContainer, courseKey) {
       if (filterState.courseFileType !== "all") {
         matched = matched.filter((m) => (m.fileType || "").toLowerCase() === filterState.courseFileType);
       }
-      if (filterState.courseCategory !== "all") {
+      if (showCategoryChips && filterState.courseCategory !== "all") {
         matched = matched.filter((m) => String(m.category || "").trim() === filterState.courseCategory);
       }
       if (normalizeSearchText(filterState.courseKeyword)) {
@@ -990,21 +1174,47 @@ function renderCourseView(viewContainer, courseKey) {
           const isPinned = typeof store.isChapterPinned === "function"
             ? store.isChapterPinned(ch.chapterKey)
             : false;
+          const isContinueChapter = Boolean(recentChapterKey && recentChapterKey === ch.chapterKey);
+
+          const nextStep = summary.nextIncompleteStep || (summary.steps[0] || { key: "materials", label: "เริ่มทบทวน" });
+          const primaryCtaLabel = summary.allStepsCompleted
+            ? "ทบทวนอีกครั้ง"
+            : (summary.percent > 0 ? `ทำขั้นถัดไป (${nextStep.label})` : "เริ่มทบทวน");
+          const primaryCtaHref = `#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/${nextStep.key}`;
+
+          const workloadParts = [
+            formatMaterialWorkloadLabel(summary.totalMaterials),
+            summary.totalFlashcards > 0 ? formatFlashcardWorkloadLabel(summary.totalFlashcards) : "",
+            summary.totalQuizzes > 0 ? formatQuizWorkloadLabel(summary.totalQuizzes) : ""
+          ].filter(Boolean);
 
           return `
             <article class="rounded-xl sh-card bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col justify-between gap-4">
-              <div class="space-y-2">
-                <div class="flex items-center justify-between gap-2 text-sm font-semibold sh-text-accent">
-                  <span>บทที่ ${idx + 1} • ${summary.percent}%</span>
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-sm font-semibold sh-text-accent">บทที่ ${idx + 1}</span>
+                    ${isContinueChapter ? `
+                      <span class="inline-flex items-center text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-200">
+                        ทำต่อ
+                      </span>
+                    ` : ""}
+                  </div>
+
                   <button type="button"
                           data-pin-chapter-key="${escapeHtml(ch.chapterKey)}"
                           data-pin-chapter-index="${idx}"
-                          class="min-h-[44px] px-3 rounded-xl border text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+                          aria-pressed="${String(isPinned)}"
+                          aria-label="${isPinned ? `ยกเลิกปักหมุด ${escapeHtml(ch.title)}` : `ปักหมุด ${escapeHtml(ch.title)}`}"
+                          title="${isPinned ? "ปักหมุดแล้ว" : "ปักหมุดบทนี้"}"
+                          class="w-11 h-11 inline-flex items-center justify-center rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                             isPinned
-                              ? "border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200"
+                              ? "border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300"
                               : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                           }">
-                    ${isPinned ? "📌 ปักหมุดแล้ว" : "ปักหมุด"}
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="${isPinned ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                    </svg>
                   </button>
                 </div>
 
@@ -1012,28 +1222,47 @@ function renderCourseView(viewContainer, courseKey) {
                   ${escapeHtml(ch.title)}
                 </h3>
 
-                <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
-                  <div class="h-full sh-btn-accent transition-all duration-200" style="width: ${summary.percent}%"></div>
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    <span>ความก้าวหน้า</span>
+                    <span class="sh-text-accent font-bold">${summary.percent}%</span>
+                  </div>
+                  <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
+                    <div class="h-full sh-btn-accent transition-all duration-200" style="width: ${summary.percent}%"></div>
+                  </div>
                 </div>
 
                 <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  สื่อ ${summary.viewedCount}/${summary.totalMaterials} • การ์ดจำได้ ${summary.knownCount}/${summary.totalFlashcards} • ควิซล่าสุด ${escapeHtml(summary.latestQuizText)}
+                  ${escapeHtml(workloadParts.join(" • "))}
+                </p>
+                <p class="text-xs text-slate-600 dark:text-slate-400">
+                  ควิซล่าสุด: <strong class="text-slate-800 dark:text-slate-200">${escapeHtml(summary.latestQuizText)}</strong>
                 </p>
               </div>
 
-              <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/materials"
+              <div class="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <a href="${primaryCtaHref}"
                    class="flex-1 inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
-                  เข้าสู่บทเรียน
+                  ${escapeHtml(primaryCtaLabel)}
                 </a>
-                <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/flashcards"
-                   class="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-                  การ์ด
-                </a>
-                <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/quiz"
-                   class="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-                  ควิซ
-                </a>
+
+                ${summary.totalFlashcards > 0 ? `
+                  <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/flashcards"
+                     aria-label="การ์ด ${escapeHtml(ch.title)}"
+                     title="การ์ด"
+                     class="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                    การ์ด
+                  </a>
+                ` : ""}
+
+                ${summary.totalQuizzes > 0 ? `
+                  <a href="#/course/${encodeURIComponent(courseKey)}/chapter/${idx}/quiz"
+                     aria-label="ควิซ ${escapeHtml(ch.title)}"
+                     title="ควิซ"
+                     class="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                    ควิซ
+                  </a>
+                ` : ""}
               </div>
             </article>
           `;
@@ -1063,6 +1292,14 @@ function renderCourseView(viewContainer, courseKey) {
 
   updateCourseDynamicArea();
 
+  const toggleFilterBtn = document.getElementById("btnToggleCourseFilters");
+  if (toggleFilterBtn) {
+    toggleFilterBtn.addEventListener("click", () => {
+      filterState.courseFiltersExpanded = !filterState.courseFiltersExpanded;
+      renderCourseView(viewContainer, courseKey);
+    });
+  }
+
   const localSearchInput = document.getElementById("courseLocalSearch");
   if (localSearchInput) {
     localSearchInput.addEventListener("input", () => {
@@ -1089,6 +1326,22 @@ function renderCourseView(viewContainer, courseKey) {
   });
 }
 
+function getStepStatusThaiLabel(status) {
+  if (status === "completed") return "เสร็จ";
+  if (status === "in_progress") return "กำลังทำ";
+  return "ยังไม่เริ่ม";
+}
+
+function getStepStatusBadgeClass(status) {
+  if (status === "completed") {
+    return "bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800";
+  }
+  if (status === "in_progress") {
+    return "bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800";
+  }
+  return "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700";
+}
+
 function renderChapterView(viewContainer, params) {
   const { courseKey, chapterIndex, tab } = params;
   const chapters = getChapters(courseKey);
@@ -1102,8 +1355,7 @@ function renderChapterView(viewContainer, params) {
     viewContainer.innerHTML = `
       ${renderBreadcrumb([
         { label: "หน้าแรก", href: "#/" },
-        { label: courseKey, href: `#/course/${encodeURIComponent(courseKey)}` },
-        { label: "ไม่พบบทเรียน" }
+        { label: courseKey }
       ])}
       ${renderEmptyState({
         title: "ไม่พบบทเรียนที่เลือก",
@@ -1118,6 +1370,8 @@ function renderChapterView(viewContainer, params) {
   const chapterMaterials = getMaterials(courseKey, chapter.chapterKey);
   const chapterFlashcards = getFlashcards(chapter.chapterKey);
   const chapterQuizzes = getQuizzes(chapter.chapterKey);
+  const summary = getChapterProgressSummary(courseKey, chapter.chapterKey);
+  const subjectName = chapter.subject || courseKey;
 
   let activeTab = tab;
   if (tab === "flashcards" && chapterFlashcards.length === 0) activeTab = "materials";
@@ -1141,41 +1395,108 @@ function renderChapterView(viewContainer, params) {
     });
   }
 
+  const courseHref = `#/course/${encodeURIComponent(courseKey)}`;
+  const headerNavHtml = `
+    <div class="flex items-center justify-between gap-2">
+      <div class="sm:hidden">
+        <a href="${courseHref}"
+           class="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 sh-ring">
+          <span aria-hidden="true">←</span>
+          <span class="truncate max-w-[220px]">${escapeHtml(subjectName)}</span>
+        </a>
+      </div>
+      <div class="hidden sm:block">
+        ${renderBreadcrumb([
+          { label: "หน้าแรก", href: "#/" },
+          { label: subjectName, href: courseHref }
+        ])}
+      </div>
+    </div>
+  `;
+
+  const topActionStep = summary.nextIncompleteStep || summary.steps[0] || {
+    stepNumber: 1,
+    key: "materials",
+    label: "อ่านสื่อ"
+  };
+  const topActionLabel = summary.allStepsCompleted
+    ? "เริ่มทบทวน"
+    : (summary.percent > 0 ? `ทำขั้นถัดไป (ขั้น ${topActionStep.stepNumber})` : "เริ่มทบทวน");
+  const topActionHref = `#/course/${encodeURIComponent(courseKey)}/chapter/${chapterIndex}/${topActionStep.key}`;
+
+  const stepsStripHtml = summary.steps.length > 0 ? `
+    <div class="rounded-xl sh-box bg-white dark:bg-slate-900 p-3.5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <a href="${topActionHref}"
+           class="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
+          ${escapeHtml(topActionLabel)}
+        </a>
+        <span class="text-xs font-semibold text-slate-600 dark:text-slate-400">
+          ความก้าวหน้าบทนี้ ${summary.percent}%
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        ${summary.steps.map((st) => {
+          const stHref = `#/course/${encodeURIComponent(courseKey)}/chapter/${chapterIndex}/${st.key}`;
+          const isActiveStep = activeTab === st.key;
+          return `
+            <a href="${stHref}"
+               class="flex items-center justify-between gap-2 min-h-[44px] px-3 py-2 rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+                 isActiveStep
+                   ? "sh-soft-accent border-blue-300 dark:border-blue-700"
+                   : "border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 hover:bg-slate-100 dark:hover:bg-slate-800/70"
+               }">
+              <span class="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                ${escapeHtml(st.badge)} ${escapeHtml(st.label)}
+              </span>
+              <span class="shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full border ${getStepStatusBadgeClass(st.status)}">
+                ${escapeHtml(getStepStatusThaiLabel(st.status))}
+              </span>
+            </a>
+          `;
+        }).join("")}
+      </div>
+    </div>
+  ` : "";
+
   const tabDefinitions = [
     {
       key: "materials",
-      label: "สื่อการเรียน",
+      label: "สื่อ",
       count: chapterMaterials.length,
       disabled: false,
-      emptyReason: ""
+      emptyMessage: "ยังไม่มีสื่อในบทนี้"
     },
     {
       key: "flashcards",
-      label: "Flashcard",
+      label: "การ์ด",
       count: chapterFlashcards.length,
       disabled: chapterFlashcards.length === 0,
-      emptyReason: "ไม่มี Flashcard ในบทนี้"
+      emptyMessage: "ยังไม่มีการ์ดในบทนี้"
     },
     {
       key: "quiz",
-      label: "แบบทดสอบ",
+      label: "ควิซ",
       count: chapterQuizzes.length,
       disabled: chapterQuizzes.length === 0,
-      emptyReason: "ไม่มีแบบทดสอบในบทนี้"
+      emptyMessage: "ยังไม่มีควิซในบทนี้"
     }
   ];
 
   const stickyTabsHtml = `
-    <div class="sticky top-[56px] sm:top-[64px] z-20 -mx-4 px-4 py-2 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
-      <div class="flex items-center gap-2 overflow-x-auto" role="tablist" aria-label="หมวดเนื้อหาในบทเรียน">
+    <div class="sticky top-[56px] sm:top-[64px] z-20 py-2 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+      <div class="grid grid-cols-3 gap-1.5" role="tablist" aria-label="หมวดเนื้อหาในบทเรียน">
         ${tabDefinitions.map((t) => {
           const isCurrent = activeTab === t.key;
           if (t.disabled) {
             return `
-              <button type="button" disabled aria-disabled="true" title="${escapeHtml(t.emptyReason)}"
-                      class="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 text-slate-400 dark:text-slate-600 cursor-not-allowed">
+              <button type="button"
+                      data-disabled-tab-msg="${escapeHtml(t.emptyMessage)}"
+                      aria-disabled="true"
+                      class="w-full inline-flex items-center justify-center gap-1 min-h-[44px] px-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/50 text-slate-400 dark:text-slate-500 opacity-65 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 sh-ring">
                 <span>${escapeHtml(t.label)}</span>
-                <span class="text-sm">(0 • ${escapeHtml(t.emptyReason)})</span>
+                <span class="text-xs px-1.5 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400">0</span>
               </button>
             `;
           }
@@ -1183,13 +1504,13 @@ function renderChapterView(viewContainer, params) {
           const href = `#/course/${encodeURIComponent(courseKey)}/chapter/${chapterIndex}/${t.key}`;
           return `
             <a href="${href}" role="tab" aria-selected="${isCurrent}"
-               class="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+               class="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold border whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                  isCurrent
                    ? "sh-btn-accent border-transparent"
                    : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                }">
               <span>${escapeHtml(t.label)}</span>
-              <span class="text-sm px-1.5 py-0.5 rounded-full ${isCurrent ? "bg-white/20 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"}">
+              <span class="text-xs px-1.5 py-0.5 rounded-full ${isCurrent ? "bg-white/20 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"}">
                 ${t.count}
               </span>
             </a>
@@ -1207,40 +1528,59 @@ function renderChapterView(viewContainer, params) {
         title: "ไม่มีไฟล์ในบทนี้",
         description: "ยังไม่ได้เพิ่มสื่อการเรียนรู้ในบทเรียนนี้",
         actionLabel: "กลับหน้ารายวิชา",
-        actionHref: `#/course/${encodeURIComponent(courseKey)}`
+        actionHref: courseHref
       });
     } else {
       tabContentHtml = `
-        <div id="chapterMaterialsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          ${chapterMaterials.map((file) => renderFileCard(file, { courseKey })).join("")}
+        <div class="space-y-3">
+          <p class="text-sm text-slate-600 dark:text-slate-400">${escapeHtml(formatMaterialWorkloadLabel(chapterMaterials.length))}</p>
+          <div id="chapterMaterialsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            ${chapterMaterials.map((file) => renderFileCard(file, { courseKey })).join("")}
+          </div>
         </div>
       `;
     }
   } else if (activeTab === "flashcards") {
-    tabContentHtml = `<div id="flashcardMountHost"></div>`;
+    tabContentHtml = `
+      <div class="space-y-3">
+        <p class="text-sm font-medium text-slate-600 dark:text-slate-400">${escapeHtml(formatFlashcardWorkloadLabel(chapterFlashcards.length))}</p>
+        <div id="flashcardMountHost"></div>
+      </div>
+    `;
   } else if (activeTab === "quiz") {
-    tabContentHtml = `<div id="quizMountHost"></div>`;
+    tabContentHtml = `
+      <div class="space-y-3">
+        <p class="text-sm font-medium text-slate-600 dark:text-slate-400">${escapeHtml(formatQuizWorkloadLabel(chapterQuizzes.length))}</p>
+        <div id="quizMountHost"></div>
+      </div>
+    `;
   }
 
   viewContainer.innerHTML = `
-    ${renderBreadcrumb([
-      { label: "หน้าแรก", href: "#/" },
-      { label: chapter.subject || courseKey, href: `#/course/${encodeURIComponent(courseKey)}` },
-      { label: chapter.title }
-    ])}
+    ${headerNavHtml}
 
-    <section data-course="${escapeHtml(theme.skin)}" class="space-y-4">
+    <section data-course="${escapeHtml(theme.skin)}" class="space-y-3.5">
       <div>
         <span class="text-sm font-semibold sh-text-accent">บทที่ ${chapterIndex + 1}</span>
-        <h2 class="font-heading text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
+        <h1 class="font-heading text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
           ${escapeHtml(chapter.title)}
-        </h2>
+        </h1>
       </div>
 
+      ${stepsStripHtml}
       ${stickyTabsHtml}
       <div class="pt-1">${tabContentHtml}</div>
     </section>
   `;
+
+  viewContainer.querySelectorAll("[data-disabled-tab-msg]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const msg = btn.getAttribute("data-disabled-tab-msg") || "ยังไม่มีข้อมูลในส่วนนี้";
+      if (typeof toastManager !== "undefined" && toastManager && typeof toastManager.show === "function") {
+        toastManager.show({ message: msg, durationMs: 2500 });
+      }
+    });
+  });
 
   if (activeTab === "materials" && chapterMaterials.length > 0) {
     const gridEl = document.getElementById("chapterMaterialsGrid");
@@ -1319,7 +1659,7 @@ function renderSavedView(viewContainer) {
   }
 
   const pinnedBlockHtml = pinnedList.length === 0
-    ? `<p class="text-sm text-slate-500 dark:text-slate-400">ยังไม่มีบทที่ปักหมุดไว้ กดปุ่ม "ปักหมุด" บนการ์ดบทในหน้าวิชาเพื่อเก็บไว้ทบทวน</p>`
+    ? `<p class="text-sm text-slate-500 dark:text-slate-400">ยังไม่มีบทที่ปักหมุดไว้ กดปุ่มปักหมุดบนการ์ดบทในหน้าวิชาเพื่อเก็บไว้ทบทวน</p>`
     : `
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         ${pinnedList.map((pin) => {
@@ -1330,9 +1670,9 @@ function renderSavedView(viewContainer) {
             <article data-course="${escapeHtml(theme.skin)}" class="rounded-xl sh-card bg-slate-50 dark:bg-slate-950 p-4 flex flex-col justify-between gap-3">
               <div class="space-y-1">
                 <span class="text-sm font-semibold sh-text-accent">${escapeHtml(pin.subject || pin.courseKey)} • ${summary.percent}%</span>
-                <h4 class="font-heading text-base font-bold text-slate-900 dark:text-slate-100">${escapeHtml(pin.title || pin.chapterKey)}</h4>
+                <h4 class="font-heading text-base font-bold text-slate-900 dark:text-slate-100">${escapeHtml(cleanTitle(pin.title || pin.chapterKey))}</h4>
                 <p class="text-sm text-slate-600 dark:text-slate-400">
-                  สื่อ ${summary.viewedCount}/${summary.totalMaterials} • การ์ด ${summary.knownCount}/${summary.totalFlashcards} • ควิซ ${escapeHtml(summary.latestQuizText)}
+                  ${escapeHtml(formatMaterialWorkloadLabel(summary.totalMaterials))} • ควิซล่าสุด: ${escapeHtml(summary.latestQuizText)}
                 </p>
               </div>
               <div class="flex items-center gap-2">
