@@ -105,7 +105,38 @@ function writeBundleCache(data) {
   }
 }
 
-async function fetchBundleFromServer(forceRefresh = false) {
+function isUserActivelyReadingOrQuizzing() {
+  if (window.quizController && typeof window.quizController.hasInProgressAttempt === "function" && window.quizController.hasInProgressAttempt()) {
+    return true;
+  }
+  if (window.mediaPreview && typeof window.mediaPreview.isOpen === "function" && window.mediaPreview.isOpen()) {
+    return true;
+  }
+  const route = typeof router !== "undefined" && router && typeof router.getCurrentRoute === "function"
+    ? router.getCurrentRoute()
+    : null;
+  return Boolean(route && route.name === "chapter");
+}
+
+function showBundleUpdateToast(freshData) {
+  if (typeof toastManager === "undefined" || !toastManager || typeof toastManager.show !== "function") {
+    return;
+  }
+  toastManager.show({
+    message: "มีเนื้อหาอัปเดตใหม่ · แตะเพื่อรีเฟรช",
+    actionLabel: "รีเฟรช",
+    durationMs: 10000,
+    onAction: () => {
+      if (freshData) {
+        currentBundle = freshData;
+        isBundleLoaded = true;
+      }
+      executeRouteRender();
+    }
+  });
+}
+
+async function fetchBundleFromServer(_forceRefresh = false) {
   if (inflightBundlePromise) {
     return inflightBundlePromise;
   }
@@ -113,8 +144,7 @@ async function fetchBundleFromServer(forceRefresh = false) {
   inflightBundlePromise = (async () => {
     try {
       const separator = GAS_WEB_APP_URL.includes("?") ? "&" : "?";
-      const actionParam = forceRefresh ? "action=refresh&" : "";
-      const bustUrl = `${GAS_WEB_APP_URL}${separator}${actionParam}_t=${Date.now()}`;
+      const bustUrl = `${GAS_WEB_APP_URL}${separator}_t=${Date.now()}`;
       const res = await fetch(bustUrl, {
         method: "GET",
         cache: "no-store"
@@ -150,13 +180,17 @@ async function loadBundle(onRender, options = {}) {
         const nextSerialized = JSON.stringify(freshData);
         writeBundleCache(freshData);
         if (prevSerialized !== nextSerialized) {
-          currentBundle = freshData;
-          if (typeof onRender === "function") {
-            onRender(currentBundle, { source: "network-fresh", savedAt: Date.now() });
+          if (isUserActivelyReadingOrQuizzing()) {
+            showBundleUpdateToast(freshData);
+          } else {
+            currentBundle = freshData;
+            if (typeof onRender === "function") {
+              onRender(currentBundle, { source: "network-fresh", savedAt: Date.now() });
+            }
+            window.dispatchEvent(new CustomEvent("bundle:updated", {
+              detail: { data: freshData }
+            }));
           }
-          window.dispatchEvent(new CustomEvent("bundle:updated", {
-            detail: { data: freshData }
-          }));
         }
       })
       .catch((err) => {
@@ -1585,6 +1619,39 @@ function renderSearchView(viewContainer, queryObj) {
   }
 }
 
+function renderFriendlyLoadError(viewContainer) {
+  viewContainer.innerHTML = `
+    <div class="rounded-xl sh-box bg-white dark:bg-slate-900 p-6 text-center space-y-4">
+      <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">
+        ยังเชื่อมต่อข้อมูลไม่ได้ในขณะนี้
+      </h2>
+      <p class="text-sm text-slate-600 dark:text-slate-400">
+        สัญญาณเน็ตอาจไม่เสถียรหรือระบบกำลังตอบสนองช้า กรุณาลองใหม่อีกครั้ง
+      </p>
+      <button id="btnRetryLoadBundle" type="button"
+              class="inline-flex items-center justify-center min-h-11 px-5 rounded-xl text-sm font-semibold sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
+        ลองอีกครั้ง
+      </button>
+    </div>
+  `;
+
+  const retryBtn = document.getElementById("btnRetryLoadBundle");
+  if (retryBtn) {
+    retryBtn.addEventListener("click", async () => {
+      retryBtn.disabled = true;
+      retryBtn.textContent = "กำลังลองใหม่...";
+      try {
+        await loadBundle((bundle) => {
+          currentBundle = bundle;
+          executeRouteRender();
+        }, { forceRefresh: true });
+      } catch {
+        renderFriendlyLoadError(viewContainer);
+      }
+    });
+  }
+}
+
 function executeRouteRender() {
   if (window.flashcardController && typeof window.flashcardController.unmount === "function") {
     window.flashcardController.unmount();
@@ -1673,25 +1740,17 @@ function handleRouterChange() {
 // ==========================================
 // 7. Event Listeners (Bundle Update / Offline / Init)
 // ==========================================
-window.addEventListener("bundle:updated", () => {
-  toastManager.show({
-    message: "มีเนื้อหาอัปเดตใหม่ · แตะเพื่อรีเฟรช",
-    actionLabel: "รีเฟรช",
-    durationMs: 10000,
-    onAction: async () => {
-      await loadBundle((fresh) => {
-        currentBundle = fresh;
-        executeRouteRender();
-      }, { forceRefresh: true });
-    }
-  });
+window.addEventListener("bundle:updated", (e) => {
+  showBundleUpdateToast(e?.detail?.data || currentBundle);
 });
 
 window.addEventListener("bundle:offline", () => {
-  toastManager.show({
-    message: "กำลังใช้ข้อมูลที่บันทึกไว้",
-    durationMs: 5000
-  });
+  if (typeof toastManager !== "undefined") {
+    toastManager.show({
+      message: "กำลังใช้ข้อมูลที่บันทึกไว้ในเครื่อง",
+      durationMs: 5000
+    });
+  }
 });
 
 window.addEventListener("beforeunload", (e) => {
@@ -1719,9 +1778,13 @@ document.addEventListener("DOMContentLoaded", async () => {
           currentBundle = fresh;
           executeRouteRender();
         }, { forceRefresh: true });
-        toastManager.show({ message: "อัปเดตข้อมูลล่าสุดแล้ว", durationMs: 2500 });
-      } catch (err) {
-        toastManager.show({ message: "กำลังใช้ข้อมูลที่บันทึกไว้", durationMs: 4000 });
+        if (typeof toastManager !== "undefined") {
+          toastManager.show({ message: "อัปเดตข้อมูลล่าสุดแล้ว", durationMs: 2500 });
+        }
+      } catch {
+        if (typeof toastManager !== "undefined") {
+          toastManager.show({ message: "กำลังใช้ข้อมูลที่บันทึกไว้ในเครื่อง", durationMs: 4000 });
+        }
       } finally {
         btnRefresh.disabled = false;
         btnRefresh.textContent = originalText || "รีเฟรช";
@@ -1736,6 +1799,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, { forceRefresh: false });
   } catch (err) {
     console.error("โหลดข้อมูลเริ่มต้นไม่สำเร็จ:", err);
-    executeRouteRender();
+    const viewContainer = document.getElementById("routerView");
+    if (viewContainer && !currentBundle) {
+      renderFriendlyLoadError(viewContainer);
+    } else {
+      executeRouteRender();
+    }
   }
 });
