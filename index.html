@@ -47,6 +47,7 @@
       color-scheme: light;
       --sh-safe-bottom: env(safe-area-inset-bottom, 0px);
       --sh-bottom-nav-h: 64px;
+      --sh-mobile-bottom-clearance: calc(var(--sh-bottom-nav-h) + var(--sh-safe-bottom) + 16px);
     }
     html.dark {
       color-scheme: dark;
@@ -59,16 +60,46 @@
     .sh-shell {
       min-height: 100dvh;
     }
-    .sh-main-pad {
-      padding-bottom: calc(var(--sh-bottom-nav-h) + var(--sh-safe-bottom) + 16px);
+    .sh-content-wrap {
+      padding-bottom: 24px;
     }
     @media (min-width: 1024px) {
-      .sh-main-pad {
-        padding-bottom: 40px;
+      .sh-content-wrap {
+        padding-bottom: 36px;
+      }
+    }
+    .sh-footer-slot {
+      padding-bottom: var(--sh-mobile-bottom-clearance);
+    }
+    @media (min-width: 1024px) {
+      .sh-footer-slot {
+        padding-bottom: 24px;
+      }
+    }
+    .sh-footer-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (min-width: 768px) {
+      .sh-footer-grid {
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto;
+        gap: 24px;
+        align-items: center;
       }
     }
     .sh-bottom-nav {
+      min-height: var(--sh-bottom-nav-h);
       padding-bottom: calc(6px + var(--sh-safe-bottom));
+    }
+    mark.kt {
+      padding: 0.05em 0.35em;
+      border-radius: 0.375rem;
+      background: color-mix(in srgb, currentColor 12%, transparent);
+      color: inherit;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
     }
     .sh-skel-line {
       height: 14px;
@@ -156,7 +187,7 @@
   </a>
 
   <div id="appShell" class="sh-shell flex flex-col">
-    <!-- Top Header (Single Line on Mobile, Thin-Stroke Icon Buttons) -->
+    <!-- Top Header -->
     <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
         <a href="#/" aria-label="หน้าแรก Social Studies Hub"
@@ -164,7 +195,7 @@
           <span aria-hidden="true" class="shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-xl bg-blue-600 text-white font-heading font-bold text-base">ส</span>
           <div class="leading-tight min-w-0">
             <h1 class="font-heading font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100 truncate whitespace-nowrap">Social Studies Hub</h1>
-            <p class="hidden sm:block text-xs text-slate-600 dark:text-slate-400">คลังสื่อการเรียนรู้สังคมศึกษา</p>
+            <p class="hidden sm:block text-sm text-slate-600 dark:text-slate-400">คลังสื่อการเรียนรู้สังคมศึกษา</p>
           </div>
         </a>
 
@@ -195,7 +226,7 @@
     </header>
 
     <!-- Main Content Layout -->
-    <div class="sh-main-pad flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-3.5 sm:pt-6 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-5">
+    <div class="sh-content-wrap flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-3.5 sm:pt-6 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-5">
       <aside aria-label="สารบัญรายวิชาและบทเรียน" class="hidden lg:block">
         <div id="desktopSidebar" class="sticky top-24 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 max-h-[calc(100dvh-7rem)] overflow-y-auto">
           <div class="space-y-2" aria-hidden="true">
@@ -243,9 +274,36 @@
       </main>
     </div>
 
-    <div id="appFooterSlot" class="sh-main-pad min-h-12"></div>
+    <!-- Balanced Footer Slot (single bottom clearance owner) -->
+    <div id="appFooterSlot" class="sh-footer-slot mt-auto w-full">
+      <footer class="border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4">
+          <div class="sh-footer-grid">
+            <div class="min-w-0 space-y-0.5">
+              <p class="font-heading text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                Social Studies Hub
+              </p>
+              <p class="text-sm text-slate-600 dark:text-slate-400">
+                คลังสื่อการเรียนรู้ แฟลชการ์ด และแบบทดสอบทบทวนรายบท
+              </p>
+            </div>
 
-    <!-- Mobile / Tablet Bottom Navigation (Inline SVG Above Label + Safe Area) -->
+            <nav aria-label="ลิงก์ท้ายหน้า" class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm">
+              <a href="#/" class="text-slate-700 dark:text-slate-300 hover:underline">หน้าแรก</a>
+              <a href="#/course/all" class="text-slate-700 dark:text-slate-300 hover:underline">รายวิชา</a>
+              <a href="#/saved" class="text-slate-700 dark:text-slate-300 hover:underline">บันทึก</a>
+              <a href="#/search" class="text-slate-700 dark:text-slate-300 hover:underline">ค้นหา</a>
+            </nav>
+
+            <div class="flex items-center justify-between md:justify-end gap-3 text-sm text-slate-600 dark:text-slate-400">
+              <span id="footerMetaStatus">โหมดทบทวน</span>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Mobile / Tablet Bottom Navigation -->
     <nav aria-label="เมนูหลัก" class="sh-bottom-nav fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-2 pt-1.5">
       <div class="max-w-lg mx-auto flex items-center justify-between gap-1">
         <a id="navHome" href="#/" class="flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 rounded-xl text-[14px] leading-tight whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
