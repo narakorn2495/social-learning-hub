@@ -31,6 +31,18 @@ function escapeRegExp(str = "") {
 }
 
 /**
+ * แปลงข้อความจากชีตแบบปลอดภัย:
+ * (1) escape HTML ทั้งหมดก่อน
+ * (2) แปลง **คำ** เป็น <mark class="kt">คำ</mark>
+ * (3) แปลงขึ้นบรรทัดใหม่เป็น <br>
+ */
+function renderRich(text = "") {
+  const safe = escapeHtml(text);
+  const withKeywords = safe.replace(/\*\*([^*\n]+?)\*\*/g, '<mark class="kt">$1</mark>');
+  return withKeywords.replace(/\r?\n/g, "<br>");
+}
+
+/**
  * ไฮไลต์คำค้นหาแบบ Substring ในข้อความภาษาไทย โดยไม่พึ่งพาช่องว่างแบ่งคำ
  */
 function highlightText(text = "", query = "") {
@@ -38,7 +50,6 @@ function highlightText(text = "", query = "") {
   const normQuery = normalizeSearchText(query);
   if (!normQuery) return safeText;
 
-  // ลองจับคู่แบบตรงตัวอักษรก่อน แล้วค่อยลองจับคู่คำย่อยที่คั่นด้วยช่องว่างถ้ามี
   const tokens = [normQuery, ...normQuery.split(" ").filter((t) => t.length >= 2)];
   const uniqueTokens = [...new Set(tokens)].sort((a, b) => b.length - a.length);
   if (!uniqueTokens.length) return safeText;
@@ -131,7 +142,7 @@ function renderBreadcrumb(trail = []) {
 }
 
 /**
- * Footer เล็กๆ แสดง "อัปเดตล่าสุด ..." จาก generatedAt
+ * Footer สมดุล แสดง "อัปเดตล่าสุด ..." จาก generatedAt และโหมดผู้เรียน (ไม่ปล่อยวงเล็บว่าง)
  */
 function renderAppFooter(generatedAt) {
   let formattedTime = "กำลังรอข้อมูล";
@@ -147,10 +158,31 @@ function renderAppFooter(generatedAt) {
     }
   }
 
+  const rawUserId = typeof store !== "undefined" && typeof store.getUserId === "function"
+    ? String(store.getUserId() || "").trim()
+    : "";
+  const modeLabel = rawUserId ? `โหมดผู้เรียน (${rawUserId})` : "โหมดผู้เรียน";
+
   return `
-    <footer class="mt-10 pt-5 pb-24 lg:pb-8 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
-      <span>อัปเดตล่าสุด ${escapeHtml(formattedTime)}</span>
-      <span>คลังสื่อการเรียนรู้ • โหมดผู้เรียน (${typeof store !== "undefined" ? escapeHtml(store.getUserId()) : "guest"})</span>
+    <footer class="mt-8 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur rounded-2xl px-4 py-3.5 text-sm text-slate-600 dark:text-slate-400">
+      <div class="sh-footer-grid">
+        <div class="min-w-0">
+          <p class="font-medium text-slate-900 dark:text-slate-100 truncate">
+            อัปเดตล่าสุด ${escapeHtml(formattedTime)}
+          </p>
+        </div>
+
+        <nav aria-label="ลิงก์ท้ายหน้า" class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <a href="#/" class="hover:text-slate-900 dark:hover:text-slate-100 hover:underline">หน้าแรก</a>
+          <a href="#/course/all" class="hover:text-slate-900 dark:hover:text-slate-100 hover:underline">รายวิชา</a>
+          <a href="#/saved" class="hover:text-slate-900 dark:hover:text-slate-100 hover:underline">บันทึก</a>
+          <a href="#/search" class="hover:text-slate-900 dark:hover:text-slate-100 hover:underline">ค้นหา</a>
+        </nav>
+
+        <div class="md:text-right min-w-0">
+          <span class="truncate">คลังสื่อการเรียนรู้ • ${escapeHtml(modeLabel)}</span>
+        </div>
+      </div>
     </footer>
   `;
 }
