@@ -164,29 +164,14 @@ function renderAppFooter(generatedAt) {
   const modeLabel = rawUserId ? `โหมดผู้เรียน (${rawUserId})` : "โหมดผู้เรียน";
 
   return `
-    <footer class="mt-8 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur rounded-2xl px-4 py-3.5 text-sm text-slate-600 dark:text-slate-400">
-      <div class="sh-footer-grid">
-        <div class="min-w-0">
-          <p class="font-medium text-slate-900 dark:text-slate-100 truncate">
-            อัปเดตล่าสุด ${escapeHtml(formattedTime)}
-          </p>
-        </div>
-
-        <nav aria-label="ลิงก์ท้ายหน้า" class="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <a href="#/" class="hover:text-slate-900 dark:hover:text-slate-100 hover:underline">หน้าแรก</a>
-          <a href="#/course/all" class="hover:text-slate-900 dark:hover:text-slate-100 hover:underline">รายวิชา</a>
-          <a href="#/saved" class="hover:text-slate-900 dark:hover:text-slate-100 hover:underline">บันทึก</a>
-          <a href="#/search" class="hover:text-slate-900 dark:hover:text-slate-100 hover:underline">ค้นหา</a>
-        </nav>
-
-        <div class="md:text-right min-w-0">
-          <span class="truncate">คลังสื่อการเรียนรู้ • ${escapeHtml(modeLabel)}</span>
-        </div>
-      </div>
+    <footer class="mt-8 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 rounded-2xl px-4 py-3 text-sm text-slate-600 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+      <span class="font-medium text-slate-900 dark:text-slate-100">
+        อัปเดตล่าสุด ${escapeHtml(formattedTime)}
+      </span>
+      <span>${escapeHtml(modeLabel)}</span>
     </footer>
   `;
 }
-
 /**
  * ตัวจัดการ Toast แจ้งเตือนมุมจอ
  * - ห้าม re-render ทับหน้าจอเองระหว่างที่ผู้ใช้กำลังอ่านหรือทำควิซ
