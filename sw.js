@@ -1,4 +1,4 @@
-const CACHE_VERSION = "v1.0.1";
+const CACHE_VERSION = "v1.0.2";
 const STATIC_CACHE = `socialhub-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `socialhub-runtime-${CACHE_VERSION}`;
 
