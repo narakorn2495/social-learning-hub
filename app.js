@@ -815,25 +815,28 @@ function renderDesktopSidebar(activeRoute) {
   }).join("");
 }
 
-function updateBottomNavActive(route) {
+function updateMainNavActive(route) {
   const navItems = [
-    { el: document.getElementById("navHome"), active: route.name === "home" },
-    { el: document.getElementById("navCourses"), active: route.name === "course" || route.name === "chapter" },
-    { el: document.getElementById("navSaved"), active: route.name === "saved" },
-    { el: document.getElementById("navSearch"), active: route.name === "search" }
+    { key: "home", active: route.name === "home" },
+    { key: "courses", active: route.name === "course" || route.name === "chapter" },
+    { key: "saved", active: route.name === "saved" },
+    { key: "search", active: route.name === "search" }
   ];
 
   const activeCls = "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 font-semibold";
   const idleCls = "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100";
 
-  navItems.forEach(({ el, active }) => {
-    if (!el) return;
-    el.className = `flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 rounded-xl text-[14px] leading-tight whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active ? activeCls : idleCls}`;
-    if (active) {
-      el.setAttribute("aria-current", "page");
-    } else {
-      el.removeAttribute("aria-current");
-    }
+  navItems.forEach(({ key, active }) => {
+    const elements = document.querySelectorAll(`[data-main-nav="${key}"]`);
+    elements.forEach((el) => {
+      el.classList.remove(...activeCls.split(" "), ...idleCls.split(" "));
+      el.classList.add(...(active ? activeCls : idleCls).split(" "));
+      if (active) {
+        el.setAttribute("aria-current", "page");
+      } else {
+        el.removeAttribute("aria-current");
+      }
+    });
   });
 }
 
@@ -915,7 +918,7 @@ function renderHomeView(viewContainer) {
             <span class="text-[14px] text-slate-600 dark:text-slate-400 whitespace-nowrap shrink-0">
               ${c.chapterCount} บท • ${c.materialCount} สื่อ
             </span>
-            <div class="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden shrink-0" aria-hidden="true">
+            <div class="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden shrink-0" role="progressbar" aria-label="ความคืบหน้า ${escapeHtml(c.subject || c.courseKey)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${overallPct}" aria-valuetext="${overallPct}%">
               <div class="h-full rounded-full" style="width: ${overallPct}%; background-color: ${stripeColor};"></div>
             </div>
           </div>
@@ -1234,7 +1237,7 @@ function renderCourseView(viewContainer, courseKey) {
                     <span>ความก้าวหน้า</span>
                     <span class="sh-text-accent font-bold">${summary.percent}%</span>
                   </div>
-                  <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
+                  <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" role="progressbar" aria-label="ความคืบหน้าบท ${escapeHtml(ch.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${summary.percent}" aria-valuetext="${summary.percent}%">
                     <div class="h-full sh-btn-accent transition-all duration-200" style="width: ${summary.percent}%"></div>
                   </div>
                 </div>
@@ -1980,7 +1983,7 @@ function executeRouteRender() {
   if (!viewContainer) return;
 
   const route = router.getCurrentRoute();
-  updateBottomNavActive(route);
+  updateMainNavActive(route);
   renderDesktopSidebar(route);
 
   if (footerContainer) {
