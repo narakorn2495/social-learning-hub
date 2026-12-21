@@ -1,4 +1,4 @@
-const CACHE_VERSION = "v1.0.2";
+const CACHE_VERSION = "v1.0.3";
 const STATIC_CACHE = `socialhub-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `socialhub-runtime-${CACHE_VERSION}`;
 
@@ -8,6 +8,7 @@ const APP_SHELL_ASSETS = [
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
+  "./assets/home-welcome.svg",
   "./config.js",
   "./store.js",
   "./ui.js",
