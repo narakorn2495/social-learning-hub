@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="45 25 260 165" fill="none">
+  <title>David, the questioning globe, and a small gavel</title>
+  <defs>
+    <linearGradient id="marble" x1="105" y1="35" x2="177" y2="165" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F7F8FB"/><stop offset="1" stop-color="#CBD3E0"/>
+    </linearGradient>
+    <linearGradient id="orb" x1="211" y1="63" x2="271" y2="124" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A9D8F2"/><stop offset="1" stop-color="#4D91C6"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="159" cy="184" rx="131" ry="11" fill="#17233B" fill-opacity=".08"/>
+  <path d="M75 173c7-17 21-26 40-28l10-1 12 10 12-10 10 1c20 2 33 11 40 28v9H75v-9Z" fill="#D9DEE8"/>
+  <path d="M109 144c3-15 3-24-2-34-8-7-12-18-10-31 2-17 14-29 33-29s31 12 33 29c2 13-2 24-10 31-5 10-5 19-2 34l-16 12-13-12-13 12Z" fill="url(#marble)" stroke="#AAB4C4" stroke-width="2"/>
+  <path d="M112 88c6-5 11-7 17-7s12 2 17 7M113 93h8m13 0h8m-21 18c6 4 12 4 18 0" stroke="#8D99AA" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M99 72c2-16 14-27 31-27 19 0 31 12 33 30-7-5-13-12-16-18-10 10-25 14-48 15Z" fill="#E7EAF0" stroke="#AAB4C4" stroke-width="2" stroke-linejoin="round"/>
+  <path d="m126 121 9 7 8-7m-25 25 17 14 16-14" stroke="#AAB4C4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M69 171h100v10H69z" fill="#AAB4C4"/><path d="M62 181h114v7H62z" fill="#CBD3E0"/>
+  <circle cx="236" cy="93" r="33" fill="url(#orb)" stroke="#326F9F" stroke-width="2"/>
+  <path d="M205 87c11 5 19 6 29 2 10-5 20-5 31 0M209 106c9-5 18-6 27-2 8 4 16 4 25-1M235 61c-8 9-11 20-10 32 1 13 5 23 12 32m7-63c7 9 10 19 9 30-1 12-5 22-11 31" stroke="#D8F0FA" stroke-width="2" stroke-linecap="round"/>
+  <path d="M227 88h1m15 0h1" stroke="#173D59" stroke-width="4" stroke-linecap="round"/>
+  <path d="M227 101c5 4 10 4 15 0" stroke="#173D59" stroke-width="2" stroke-linecap="round"/>
+  <path d="m271 54 4-7m-31-8 1-8m39 34 8-3" stroke="#D89B39" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M277 94c0-5 4-8 8-8s8 3 8 8c0 4-2 6-5 8-2 1-3 3-3 5m0 7v1" stroke="#D89B39" stroke-width="3" stroke-linecap="round"/>
+  <g transform="rotate(23 230 151)">
+    <path d="M230 132v41" stroke="#805632" stroke-width="7" stroke-linecap="round"/>
+    <path d="M213 124h34l-3 17h-28l-3-17Z" fill="#D59B55" stroke="#805632" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M217 128h26" stroke="#F2C786" stroke-width="2" stroke-linecap="round"/>
+    <path d="M222 173h16" stroke="#805632" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <path d="M186 157c7-6 14-7 21-4m-2 10c6-4 11-4 16-2" stroke="#D59B55" stroke-width="2" stroke-linecap="round"/>
+</svg>
