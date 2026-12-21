@@ -880,13 +880,13 @@ function renderHomeView(viewContainer) {
     const startHref = firstCourse ? `#/course/${encodeURIComponent(firstCourse.courseKey)}` : "#/course/all";
     const startLabel = firstCourse ? `เริ่มจากวิชา ${firstCourse.subject || firstCourse.courseKey}` : "เริ่มเรียน";
     continueCardHtml = `
-      <section aria-label="ยินดีต้อนรับ" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 flex items-center justify-between gap-3">
+      <section aria-label="ยินดีต้อนรับ" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">
-          <div class="text-[14px] font-bold text-slate-900 dark:text-slate-100 truncate">ยินดีต้อนรับสู่ห้องเรียนสังคมศึกษา</div>
-          <div class="text-[14px] text-slate-600 dark:text-slate-400 truncate">เลือกวิชาหรือเริ่มบทแรกได้ทันที</div>
+          <div class="text-[14px] font-bold leading-snug text-slate-900 dark:text-slate-100">ยินดีต้อนรับสู่ห้องเรียนสังคมศึกษา</div>
+          <div class="text-[14px] leading-snug text-slate-600 dark:text-slate-400">เลือกวิชาหรือเริ่มบทแรกได้ทันที</div>
         </div>
         <a href="${startHref}"
-           class="shrink-0 inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl text-[14px] font-semibold whitespace-nowrap bg-blue-600 hover:bg-blue-700 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+           class="w-full sm:w-auto shrink-0 inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-xl text-center text-[14px] leading-snug font-semibold bg-blue-600 hover:bg-blue-700 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
           ${escapeHtml(startLabel)}
         </a>
       </section>
