@@ -1065,9 +1065,16 @@ function renderCourseView(viewContainer, courseKey) {
     ? String(lastVisited.chapterKey || "")
     : "";
 
-  const activeFilterCount =
-    (filterState.courseFileType !== "all" ? 1 : 0) +
-    (showCategoryChips && filterState.courseCategory !== "all" ? 1 : 0);
+  const getActiveFilterLabels = () => {
+    const labels = [];
+    if (normalizeSearchText(filterState.courseKeyword)) labels.push(`คำค้น: ${filterState.courseKeyword.trim()}`);
+    const activeFileType = fileTypeOptions.find((option) => option.key === filterState.courseFileType);
+    if (activeFileType && activeFileType.key !== "all") labels.push(`ประเภท: ${activeFileType.label}`);
+    if (showCategoryChips && filterState.courseCategory !== "all") labels.push(`หมวด: ${filterState.courseCategory}`);
+    return labels;
+  };
+  const activeFilterLabels = getActiveFilterLabels();
+  const activeFilterCount = activeFilterLabels.length;
 
   viewContainer.innerHTML = `
     ${renderBreadcrumb([
@@ -1115,8 +1122,18 @@ function renderCourseView(viewContainer, courseKey) {
                       : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                   }">
             <span>ตัวกรอง</span>
-            ${activeFilterCount > 0 ? `<span class="text-xs px-1.5 py-0.5 rounded-full bg-blue-600 text-white">${activeFilterCount}</span>` : ""}
+            <span id="courseFilterCount" class="text-xs px-1.5 py-0.5 rounded-full bg-blue-600 text-white ${activeFilterCount > 0 ? "" : "hidden"}">${activeFilterCount}</span>
           </button>
+        </div>
+
+        <div id="courseActiveFilterSummary" class="${activeFilterCount > 0 ? "flex" : "hidden"} flex-wrap items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 pt-2.5">
+            <div class="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="ตัวกรองที่ใช้งาน">
+              <span class="text-xs font-semibold text-slate-600 dark:text-slate-400">กำลังกรอง</span>
+              ${activeFilterLabels.map((label) => `<span class="max-w-full truncate rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300">${escapeHtml(label)}</span>`).join("")}
+            </div>
+            <button id="btnClearCourseFilters" type="button" ${activeFilterCount > 0 ? "" : "tabindex=\"-1\" aria-hidden=\"true\""} class="${activeFilterCount > 0 ? "" : "hidden"} ml-auto shrink-0 inline-flex items-center justify-center min-h-[44px] px-2.5 rounded-lg text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/50 focus-visible:outline-none focus-visible:ring-2 sh-ring">
+              ล้างทั้งหมด
+            </button>
         </div>
 
         <div id="courseCollapsibleFilters" class="${filterState.courseFiltersExpanded ? "space-y-2.5 pt-1" : "hidden"}">
@@ -1124,12 +1141,8 @@ function renderCourseView(viewContainer, courseKey) {
             ${fileTypeOptions.map((opt) => {
               const active = filterState.courseFileType === opt.key;
               return `
-                <button type="button" data-filetype-btn="${opt.key}"
-                        class="min-h-[44px] px-3.5 rounded-xl text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
-                          active
-                            ? "sh-btn-accent border-transparent"
-                            : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                        }">
+                <button type="button" data-filetype-btn="${opt.key}" aria-pressed="${String(active)}"
+                        class="sh-control min-h-[44px] px-3.5 rounded-xl text-sm font-medium focus-visible:outline-none focus-visible:ring-2 sh-ring">
                   ${opt.label}
                 </button>
               `;
@@ -1138,23 +1151,15 @@ function renderCourseView(viewContainer, courseKey) {
 
           ${showCategoryChips ? `
             <div class="flex items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="กรองตามหมวดหมู่">
-              <button type="button" data-category-chip="all"
-                      class="shrink-0 min-h-[44px] px-3.5 rounded-full text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
-                        filterState.courseCategory === "all"
-                          ? "sh-soft-accent font-semibold"
-                          : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                      }">
+              <button type="button" data-category-chip="all" aria-pressed="${String(filterState.courseCategory === "all")}"
+                      class="sh-control shrink-0 min-h-[44px] px-3.5 rounded-full text-sm font-medium focus-visible:outline-none focus-visible:ring-2 sh-ring">
                 ทุกหมวด
               </button>
               ${actualCategories.map((cat) => {
                 const active = filterState.courseCategory === cat;
                 return `
-                  <button type="button" data-category-chip="${escapeHtml(cat)}"
-                          class="shrink-0 min-h-[44px] px-3.5 rounded-full text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
-                            active
-                              ? "sh-soft-accent font-semibold"
-                              : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                          }">
+                  <button type="button" data-category-chip="${escapeHtml(cat)}" aria-pressed="${String(active)}"
+                          class="sh-control shrink-0 min-h-[44px] px-3.5 rounded-full text-sm font-medium focus-visible:outline-none focus-visible:ring-2 sh-ring">
                     ${escapeHtml(cat)}
                   </button>
                 `;
@@ -1164,6 +1169,7 @@ function renderCourseView(viewContainer, courseKey) {
         </div>
       </section>
 
+      <div id="courseResultsLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
       <div id="courseDynamicArea" class="space-y-4"></div>
     </div>
   `;
@@ -1171,6 +1177,7 @@ function renderCourseView(viewContainer, courseKey) {
   function updateCourseDynamicArea() {
     const dynEl = document.getElementById("courseDynamicArea");
     if (!dynEl) return;
+    const resultsLive = document.getElementById("courseResultsLive");
 
     const hasActiveFilter =
       Boolean(normalizeSearchText(filterState.courseKeyword)) ||
@@ -1191,17 +1198,18 @@ function renderCourseView(viewContainer, courseKey) {
       }
 
       if (!matched.length) {
+        if (resultsLive) resultsLive.textContent = "";
         dynEl.innerHTML = renderEmptyState({
           title: "ไม่พบสื่อที่ตรงกับตัวกรอง",
-          description: "ลองเปลี่ยนคำค้นหาหรือเลือกประเภทไฟล์/หมวดหมู่ใหม่อีกครั้ง",
-          actionLabel: "ดูบทเรียนทั้งหมด",
-          actionHref: `#/course/${encodeURIComponent(courseKey)}`
+          description: "ล้างตัวกรองหรือปรับคำค้นหาเพื่อดูรายการอื่น",
+          showAction: false
         });
         return;
       }
 
+      if (resultsLive) resultsLive.textContent = `พบสื่อที่ตรงเงื่อนไข ${matched.length} รายการ`;
       dynEl.innerHTML = `
-        <p class="text-sm text-slate-600 dark:text-slate-400">พบสื่อที่ตรงเงื่อนไข ${matched.length} รายการ</p>
+        <p class="text-sm text-slate-600 dark:text-slate-400" aria-hidden="true">พบสื่อที่ตรงเงื่อนไข ${matched.length} รายการ</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           ${matched.map((file) => renderFileCard(file, {
             highlightQuery: filterState.courseKeyword,
@@ -1213,6 +1221,7 @@ function renderCourseView(viewContainer, courseKey) {
       return;
     }
 
+    if (resultsLive) resultsLive.textContent = "";
     dynEl.innerHTML = `
       <section aria-label="บทเรียนใน${escapeHtml(courseTitle)}" class="space-y-3">
         <div class="flex flex-wrap items-end justify-between gap-1.5">
@@ -1352,15 +1361,54 @@ function renderCourseView(viewContainer, courseKey) {
     toggleFilterBtn.addEventListener("click", () => {
       filterState.courseFiltersExpanded = !filterState.courseFiltersExpanded;
       renderCourseView(viewContainer, courseKey);
+      document.getElementById("btnToggleCourseFilters")?.focus();
+    });
+  }
+
+  const clearFiltersBtn = document.getElementById("btnClearCourseFilters");
+  if (clearFiltersBtn) {
+    clearFiltersBtn.addEventListener("click", () => {
+      clearTimeout(filterState.courseSearchTimer);
+      filterState.courseKeyword = "";
+      filterState.courseFileType = "all";
+      filterState.courseCategory = "all";
+      renderCourseView(viewContainer, courseKey);
+      document.getElementById("courseLocalSearch")?.focus();
     });
   }
 
   const localSearchInput = document.getElementById("courseLocalSearch");
   if (localSearchInput) {
     localSearchInput.addEventListener("input", () => {
+      filterState.courseKeyword = localSearchInput.value;
+      const labels = getActiveFilterLabels();
+      const summaryEl = document.getElementById("courseActiveFilterSummary");
+      const countEl = document.getElementById("courseFilterCount");
+      const clearEl = document.getElementById("btnClearCourseFilters");
+      if (summaryEl) {
+        summaryEl.classList.toggle("hidden", labels.length === 0);
+        summaryEl.classList.toggle("flex", labels.length > 0);
+        summaryEl.querySelector('[aria-label="ตัวกรองที่ใช้งาน"]')?.replaceChildren(
+          Object.assign(document.createElement("span"), { className: "text-xs font-semibold text-slate-600 dark:text-slate-400", textContent: "กำลังกรอง" }),
+          ...labels.map((label) => {
+            const chip = document.createElement("span");
+            chip.className = "max-w-full truncate rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300";
+            chip.textContent = label;
+            return chip;
+          })
+        );
+      }
+      if (countEl) {
+        countEl.textContent = String(labels.length);
+        countEl.classList.toggle("hidden", labels.length === 0);
+      }
+      if (clearEl) {
+        clearEl.classList.toggle("hidden", labels.length === 0);
+        clearEl.setAttribute("tabindex", labels.length > 0 ? "0" : "-1");
+        clearEl.setAttribute("aria-hidden", String(labels.length === 0));
+      }
       clearTimeout(filterState.courseSearchTimer);
       filterState.courseSearchTimer = setTimeout(() => {
-        filterState.courseKeyword = localSearchInput.value;
         updateCourseDynamicArea();
       }, SEARCH_DEBOUNCE_MS);
     });
@@ -1368,15 +1416,19 @@ function renderCourseView(viewContainer, courseKey) {
 
   viewContainer.querySelectorAll("[data-filetype-btn]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      filterState.courseFileType = btn.getAttribute("data-filetype-btn") || "all";
+      const selectedType = btn.getAttribute("data-filetype-btn") || "all";
+      filterState.courseFileType = selectedType;
       renderCourseView(viewContainer, courseKey);
+      [...viewContainer.querySelectorAll("[data-filetype-btn]")].find((item) => item.getAttribute("data-filetype-btn") === selectedType)?.focus();
     });
   });
 
   viewContainer.querySelectorAll("[data-category-chip]").forEach((chip) => {
     chip.addEventListener("click", () => {
-      filterState.courseCategory = chip.getAttribute("data-category-chip") || "all";
+      const selectedCategory = chip.getAttribute("data-category-chip") || "all";
+      filterState.courseCategory = selectedCategory;
       renderCourseView(viewContainer, courseKey);
+      [...viewContainer.querySelectorAll("[data-category-chip]")].find((item) => item.getAttribute("data-category-chip") === selectedCategory)?.focus();
     });
   });
 }
@@ -1541,7 +1593,7 @@ function renderChapterView(viewContainer, params) {
 
   const stickyTabsHtml = `
     <div class="sticky top-[56px] sm:top-[64px] z-20 py-2 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
-      <div class="grid grid-cols-3 gap-1.5" role="tablist" aria-label="หมวดเนื้อหาในบทเรียน">
+      <nav class="grid grid-cols-3 gap-1.5" aria-label="ส่วนเนื้อหาในบทเรียน">
         ${tabDefinitions.map((t) => {
           const isCurrent = activeTab === t.key;
           if (t.disabled) {
@@ -1558,7 +1610,7 @@ function renderChapterView(viewContainer, params) {
 
           const href = `#/course/${encodeURIComponent(courseKey)}/chapter/${chapterIndex}/${t.key}`;
           return `
-            <a href="${href}" role="tab" aria-selected="${isCurrent}"
+            <a href="${href}" ${isCurrent ? 'aria-current="page"' : ""}
                class="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold border whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
                  isCurrent
                    ? "sh-btn-accent border-transparent"
@@ -1571,7 +1623,7 @@ function renderChapterView(viewContainer, params) {
             </a>
           `;
         }).join("")}
-      </div>
+      </nav>
     </div>
   `;
 
@@ -1896,9 +1948,8 @@ function renderSearchView(viewContainer, queryObj) {
     if (!matches.length) {
       resultsEl.innerHTML = renderEmptyState({
         title: "ไม่พบผลการค้นหา",
-        description: `ไม่พบสื่อที่ตรงกับ "${trimmed}" ลองใช้คำอื่นหรือตรวจสอบตัวสะกด`,
-        actionLabel: "กลับหน้าแรก",
-        actionHref: "#/"
+        description: `ไม่พบสื่อที่ตรงกับ "${trimmed}" ลองใช้คำอื่น ตรวจสอบตัวสะกด หรือล้างคำค้นหาด้านบน`,
+        showAction: false
       });
       return;
     }
@@ -1918,7 +1969,7 @@ function renderSearchView(viewContainer, queryObj) {
     });
 
     resultsEl.innerHTML = `
-      <p class="text-sm text-slate-600 dark:text-slate-400">
+      <p role="status" aria-live="polite" class="text-sm text-slate-600 dark:text-slate-400">
         พบทั้งหมด <strong class="text-slate-900 dark:text-slate-100">${matches.length}</strong> รายการ แยกตาม ${groupedByCourse.size} รายวิชา
       </p>
       ${[...groupedByCourse.values()].map((group) => {
@@ -1975,6 +2026,7 @@ function renderSearchView(viewContainer, queryObj) {
       } catch {
         // ข้าม
       }
+      inputEl?.focus();
     });
   }
 }

@@ -157,24 +157,41 @@
   function goToNextCard(autoAdvanceFromAnswer = false) {
     const len = sessionState.deckCards.length;
     if (len === 0) return;
+    const focusedId = document.activeElement?.id;
+    const restoreId = ["fcFlipButton", "fcPrevBtn", "fcNextBtn", "fcUnsureBtn", "fcKnownBtn"].includes(focusedId)
+      ? focusedId
+      : "";
+
+    const restoreFocus = () => {
+      const target = restoreId ? document.getElementById(restoreId) : null;
+      if (target) target.focus();
+      else if (sessionState.isFinished) {
+        (document.getElementById("fcReviewUnsureBtn") || document.getElementById("fcGoQuizBtn") || document.getElementById("fcRestartAllBtn"))?.focus();
+      }
+    };
 
     sessionState.isFlipped = false;
 
     if (sessionState.currentIndex + 1 < len) {
       sessionState.currentIndex += 1;
       render();
+      restoreFocus();
     } else if (autoAdvanceFromAnswer) {
       sessionState.isFinished = true;
       render();
+      restoreFocus();
     } else {
       sessionState.currentIndex = 0;
       render();
+      restoreFocus();
     }
   }
 
   function goToPrevCard() {
     const len = sessionState.deckCards.length;
     if (len === 0) return;
+    const focusedId = document.activeElement?.id;
+    const restoreId = ["fcFlipButton", "fcPrevBtn", "fcNextBtn"].includes(focusedId) ? focusedId : "";
 
     sessionState.isFlipped = false;
     if (sessionState.isFinished) {
@@ -186,12 +203,15 @@
       sessionState.currentIndex = len - 1;
     }
     render();
+    if (restoreId) document.getElementById(restoreId)?.focus();
   }
 
   function toggleFlipCard() {
     if (sessionState.isFinished || sessionState.deckCards.length === 0) return;
+    const restoreFlipFocus = document.activeElement?.id === "fcFlipButton";
     sessionState.isFlipped = !sessionState.isFlipped;
     render();
+    if (restoreFlipFocus) document.getElementById("fcFlipButton")?.focus();
   }
 
   function handleAnswer(status) {
@@ -287,7 +307,7 @@
           </button>
         </div>
 
-        <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
+        <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" role="progressbar" aria-label="ความคืบหน้าการทบทวนการ์ด" aria-valuemin="0" aria-valuemax="${Math.max(totalInDeck, 1)}" aria-valuenow="${progressCurrent}" aria-valuetext="ใบที่ ${progressCurrent} จาก ${totalInDeck}">
           <div class="h-full ${theme.accentBg} transition-all duration-200" style="width: ${progressPercent}%"></div>
         </div>
 
@@ -296,12 +316,8 @@
             ${filterButtons.map((fb) => {
               const active = sessionState.filterMode === fb.key;
               return `
-                <button type="button" data-fc-filter="${fb.key}"
-                        class="min-h-[44px] px-3 rounded-xl text-xs sm:text-sm font-medium border transition focus-visible:outline-none focus-visible:ring-2 ${theme.ring} ${
-                          active
-                            ? `${theme.accentBg} border-transparent`
-                            : "border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                        }">
+                <button type="button" data-fc-filter="${fb.key}" aria-pressed="${String(active)}"
+                        class="sh-control min-h-[44px] px-3 rounded-xl text-xs sm:text-sm font-medium focus-visible:outline-none focus-visible:ring-2 ${theme.ring}">
                   ${safeEscape(fb.label)}
                 </button>
               `;
@@ -328,27 +344,25 @@
 
     if (totalInDeck === 0) {
       const emptyMsg = sessionState.filterMode === "unsure"
-        ? "ไม่มีการ์ดที่ทำเครื่องหมาย 'ยังไม่แน่ใจ' ในตัวกรองนี้"
+        ? "ยังไม่มีการ์ดที่ทำเครื่องหมาย ‘ยังไม่แน่ใจ’"
         : sessionState.filterMode === "unanswered"
           ? "ตอบการ์ดในบทนี้ครบทุกใบแล้ว"
           : "ยังไม่มีการ์ดทบทวนในบทนี้";
+      const emptyDescription = sessionState.filterMode === "all"
+        ? "บทนี้ยังไม่มีการ์ดทบทวนให้แสดง"
+        : "เปลี่ยนตัวกรองด้านบนเป็น ‘ทั้งหมด’ เพื่อดูการ์ดในบทนี้อีกครั้ง";
 
       mountEl.innerHTML = `
         <div class="space-y-3.5">
           ${controlsBarHtml}
           ${typeof global.renderEmptyState === "function" ? global.renderEmptyState({
             title: emptyMsg,
-            description: "ลองเปลี่ยนตัวกรองเป็น 'ทั้งหมด' หรือกดเริ่มทบทวนใหม่",
-            actionLabel: "ดูการ์ดทั้งหมด",
-            actionHref: `#/course/${encodeURIComponent(sessionState.courseKey)}/chapter/${sessionState.chapterIndex}/flashcards`
+            description: emptyDescription,
+            showAction: false
           }) : `<div class="p-4 text-center">${safeEscape(emptyMsg)}</div>`}
         </div>
       `;
       bindEvents();
-      const showAllBtn = mountEl.querySelector('[data-fc-filter="all"]');
-      if (showAllBtn && sessionState.filterMode !== "all") {
-        showAllBtn.click();
-      }
       return;
     }
 
@@ -389,7 +403,7 @@
             </div>
 
             <div class="flex-1 w-full min-h-0 overflow-y-auto overscroll-contain pr-1 flex items-center justify-center my-auto">
-              <div class="w-full text-center font-heading text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-relaxed break-words">
+              <div aria-live="polite" aria-atomic="true" class="w-full text-center font-heading text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-relaxed break-words">
                 ${renderRich(textToShow || "")}
               </div>
             </div>
@@ -437,6 +451,7 @@
       toggleFiltersBtn.addEventListener("click", () => {
         sessionState.filtersExpanded = !sessionState.filtersExpanded;
         render();
+        document.getElementById("fcToggleFiltersBtn")?.focus();
       });
     }
 
@@ -481,6 +496,7 @@
         sessionState.isShuffled = !sessionState.isShuffled;
         buildDeck({ resetIndex: true });
         render();
+        document.getElementById("fcShuffleToggleBtn")?.focus();
       });
     }
 
@@ -490,6 +506,7 @@
         sessionState.filterMode = nextFilter;
         buildDeck({ resetIndex: true });
         render();
+        [...mountEl.querySelectorAll("[data-fc-filter]")].find((item) => item.getAttribute("data-fc-filter") === nextFilter)?.focus();
       });
     });
 
@@ -499,6 +516,7 @@
         sessionState.isFinished = false;
         buildDeck({ resetIndex: true, forceUnsureOnly: true });
         render();
+        document.getElementById("fcFlipButton")?.focus();
       });
     }
 
@@ -510,6 +528,7 @@
         sessionState.isFinished = false;
         buildDeck({ resetIndex: true });
         render();
+        document.getElementById("fcFlipButton")?.focus();
       });
     }
 

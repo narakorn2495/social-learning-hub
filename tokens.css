@@ -20,6 +20,12 @@
   --text-secondary: #334155;
   --text-muted: #475569;
 
+  /* Form controls and selected states */
+  --control-bg: #ffffff;
+  --control-bg-hover: #f1f5f9;
+  --control-border: #cbd5e1;
+  --control-text: #334155;
+
   /* เงาแข็งแบบ Neo-Brutalism */
   --shadow-brutal: 4px 4px 0px #0f172a;
   --shadow-brutal-sm: 2px 2px 0px #0f172a;
@@ -47,6 +53,10 @@ html.dark {
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
+  --control-bg: #0f172a;
+  --control-bg-hover: #1e293b;
+  --control-border: #475569;
+  --control-text: #e2e8f0;
 
   /* เงาแข็งในโหมดมืด (ไม่ขาวจ้า) */
   --shadow-brutal: 4px 4px 0px #000000;
@@ -236,5 +246,39 @@ html.dark [data-course="finance"] {
 
   .sh-ring {
     --tw-ring-color: var(--ac-ring);
+  }
+
+  .sh-control {
+    border: 1px solid var(--control-border);
+    background-color: var(--control-bg);
+    color: var(--control-text);
+    transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+  }
+
+  .sh-control:hover:not(:disabled):not([aria-pressed="true"]) {
+    background-color: var(--control-bg-hover);
+  }
+
+  .sh-control[aria-pressed="true"] {
+    background-color: var(--ac-soft);
+    color: var(--ac-text);
+    border-color: var(--ac-border);
+    font-weight: 600;
+  }
+
+  .sh-control:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
