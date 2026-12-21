@@ -90,22 +90,25 @@ function renderEmptyState({
   title = "ไม่พบข้อมูล",
   description = "ยังไม่มีรายการในส่วนนี้",
   actionLabel = "กลับหน้าแรก",
-  actionHref = "#/"
+  actionHref = "#/",
+  showAction = true
 }) {
   return `
-    <div class="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-8 text-center space-y-4">
-      <div class="mx-auto w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 text-lg font-bold">
-        !
+    <div class="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 sm:p-8 text-center space-y-3 sm:space-y-4">
+      <div aria-hidden="true" class="mx-auto w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
+        <svg class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7"></circle><path d="m16 16 4 4"></path>
+        </svg>
       </div>
-      <div class="space-y-1 max-w-md mx-auto">
+      <div role="status" aria-live="polite" aria-atomic="true" class="space-y-1 max-w-md mx-auto">
         <h2 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">${escapeHtml(title)}</h2>
         <p class="text-base text-slate-600 dark:text-slate-400 leading-relaxed">${escapeHtml(description)}</p>
       </div>
-      <div>
+      ${showAction ? `<div>
         <a href="${actionHref}" class="inline-flex items-center justify-center min-h-11 px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-medium text-sm hover:opacity-90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
           ${escapeHtml(actionLabel)}
         </a>
-      </div>
+      </div>` : ""}
     </div>
   `;
 }

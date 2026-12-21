@@ -370,6 +370,7 @@
         return `
           <button type="button"
                   data-quiz-choice="${cIdx}"
+                  aria-pressed="${String(isSelected)}"
                   ${isAnswered ? "disabled aria-disabled=\"true\"" : ""}
                   class="w-full min-h-[48px] px-4 py-3 rounded-2xl border-2 text-left flex items-center gap-3 transition focus-visible:outline-none focus-visible:ring-2 ${btnClass} ${isAnswered ? "cursor-default" : "cursor-pointer"}">
             <span class="shrink-0 w-8 h-8 rounded-xl border font-heading text-sm font-bold flex items-center justify-center ${badgeClass}">
@@ -389,6 +390,7 @@
 
       const feedbackBoxHtml = isAnswered ? `
         <div id="quizFeedbackBox"
+             role="status" aria-live="polite" aria-atomic="true" tabindex="-1"
              class="rounded-2xl border p-4 space-y-2 ${
                answerRecord.isCorrect
                  ? "border-emerald-300 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/40"
@@ -579,6 +581,7 @@
   function render({ scrollToFeedback = false } = {}) {
     const targetEl = mountEl || document.getElementById("quizMountHost");
     if (!targetEl) return;
+    const previousFocusId = document.activeElement?.id || "";
     mountEl = targetEl;
 
     const theme = safeTheme(quizSession.courseKey);
@@ -597,6 +600,9 @@
     if (quizSession.isFinished) {
       mountEl.innerHTML = renderSummaryView(theme);
       bindSummaryEvents();
+      if (previousFocusId === "quizNextBtn") {
+        (document.getElementById("quizRetryWrongBtn") || document.getElementById("quizRestartAllBtn"))?.focus();
+      }
       return;
     }
 
@@ -647,7 +653,14 @@
           behavior: prefersReducedMotion() ? "auto" : "smooth",
           block: "nearest"
         });
+        fbEl.focus({ preventScroll: true });
       }
+    } else if (previousFocusId === "quizToggleSettingsBtn") {
+      document.getElementById("quizToggleSettingsBtn")?.focus();
+    } else if (previousFocusId === "quizShuffleChoicesToggle") {
+      document.getElementById("quizShuffleChoicesToggle")?.focus();
+    } else if (["quizNextBtn", "quizRetryWrongBtn", "quizRestartAllBtn"].includes(previousFocusId)) {
+      document.querySelector('[data-quiz-choice]')?.focus();
     }
   }
 
