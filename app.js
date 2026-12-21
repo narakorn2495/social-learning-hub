@@ -786,11 +786,11 @@ function renderDesktopSidebar(activeRoute) {
     return `
       <div data-course="${escapeHtml(theme.skin)}" class="space-y-1.5">
         <a href="#/course/${encodeURIComponent(course.courseKey)}"
-           class="flex items-center justify-between min-h-[44px] px-3 py-2 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
+           class="flex flex-col items-start gap-1 min-h-[56px] px-3 py-2 rounded-xl text-sm font-semibold border transition focus-visible:outline-none focus-visible:ring-2 sh-ring ${
              isCourseActive ? "sh-soft-accent" : "border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200"
            }">
-          <span class="truncate">${escapeHtml(course.subject || course.courseKey)} ${course.grade ? `(${escapeHtml(course.grade)})` : ""}</span>
-          <span class="text-sm opacity-80">${chapters.length} บท</span>
+          <span class="leading-snug break-words">${escapeHtml(course.subject || course.courseKey)} ${course.grade ? `(${escapeHtml(course.grade)})` : ""}</span>
+          <span class="text-xs font-medium opacity-75 whitespace-nowrap">${chapters.length} บท</span>
         </a>
         <ul class="pl-3 space-y-1">
           ${chapters.map((ch, idx) => {
