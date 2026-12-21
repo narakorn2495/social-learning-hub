@@ -872,12 +872,15 @@ function renderHomeView(viewContainer) {
       : `#/course/${encodeURIComponent(lastVisited.courseKey)}`;
 
     continueCardHtml = `
-      <section data-course="${escapeHtml(theme.skin)}" aria-label="เรียนต่อ" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <div class="text-[14px] font-semibold sh-text-accent truncate">เรียนต่อ</div>
-          <div class="text-[14px] font-bold text-slate-900 dark:text-slate-100 truncate">
-            ${escapeHtml(matchedCourse.subject || lastVisited.courseKey)}${targetChapter ? ` • ${escapeHtml(targetChapter.title)}` : ""}
+      <section data-course="${escapeHtml(theme.skin)}" aria-label="เรียนต่อ" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 flex items-center justify-between gap-2.5 sm:gap-3">
+        <div class="min-w-0 flex-1 flex items-center gap-2.5 sm:gap-3">
+          <div class="min-w-0">
+            <div class="text-[14px] font-semibold sh-text-accent truncate">เรียนต่อ</div>
+            <div class="text-[14px] font-bold text-slate-900 dark:text-slate-100 truncate">
+              ${escapeHtml(matchedCourse.subject || lastVisited.courseKey)}${targetChapter ? ` • ${escapeHtml(targetChapter.title)}` : ""}
+            </div>
           </div>
+          <img src="./assets/home-welcome.svg" alt="" aria-hidden="true" class="w-14 h-10 shrink-0 object-contain sm:w-[72px] sm:h-[48px]">
         </div>
         <a href="${resumeHref}"
            class="shrink-0 inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl text-[14px] font-semibold whitespace-nowrap sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
