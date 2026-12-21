@@ -538,15 +538,17 @@ function getChapterProgressSummary(courseKey, chapterKey) {
     ? store.getQuizBestMap()
     : (store.get("quizBest", {}) || {});
   const qRecord = quizBestMap[chapterKey] || null;
-  const latestQuizText = qRecord
-    ? (typeof qRecord.latestScore === "number"
-        ? `${qRecord.latestScore}/${qRecord.total}`
-        : `${qRecord.score}/${qRecord.total}`)
-    : "ยังไม่ได้ทำ";
+  const latestQuizText = qRecord?.inProgress === true
+    ? `กำลังทำ ${Number(qRecord.answeredCount) || 0}/${Number(qRecord.total) || quizzes.length} ข้อ`
+    : qRecord
+      ? (typeof qRecord.latestScore === "number"
+          ? `${qRecord.latestScore}/${qRecord.total}`
+          : `${qRecord.score}/${qRecord.total}`)
+      : "ยังไม่ได้ทำ";
 
   let quizStatus = "not_started";
   if (quizzes.length > 0 && qRecord) {
-    quizStatus = "completed";
+    quizStatus = qRecord.inProgress === true ? "in_progress" : "completed";
   }
 
   const steps = [];
@@ -583,9 +585,14 @@ function getChapterProgressSummary(courseKey, chapterKey) {
   const ratios = [];
   if (materials.length > 0) ratios.push(viewedCount / materials.length);
   if (flashcards.length > 0) ratios.push(knownCount / flashcards.length);
-  if (quizzes.length > 0 && qRecord && Number(qRecord.total) > 0) {
-    const scoreVal = typeof qRecord.latestScore === "number" ? qRecord.latestScore : (Number(qRecord.score) || 0);
-    ratios.push(Math.min(1, Math.max(0, scoreVal / Number(qRecord.total))));
+  if (quizzes.length > 0) {
+    if (qRecord?.inProgress === true) {
+      const answeredCount = Math.max(0, Number(qRecord.answeredCount) || 0);
+      const totalQuestions = Math.max(1, Number(qRecord.total) || quizzes.length);
+      ratios.push(Math.min(1, answeredCount / totalQuestions));
+    } else {
+      ratios.push(qRecord ? 1 : 0);
+    }
   }
 
   const percent = ratios.length > 0
