@@ -872,20 +872,23 @@ function renderHomeView(viewContainer) {
       : `#/course/${encodeURIComponent(lastVisited.courseKey)}`;
 
     continueCardHtml = `
-      <section data-course="${escapeHtml(theme.skin)}" aria-label="เรียนต่อ" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 flex items-center justify-between gap-2.5 sm:gap-3">
-        <div class="min-w-0 flex-1 flex items-center gap-2.5 sm:gap-3">
-          <div class="min-w-0">
-            <div class="text-[14px] font-semibold sh-text-accent truncate">เรียนต่อ</div>
-            <div class="text-[14px] font-bold text-slate-900 dark:text-slate-100 truncate">
-              ${escapeHtml(matchedCourse.subject || lastVisited.courseKey)}${targetChapter ? ` • ${escapeHtml(targetChapter.title)}` : ""}
+      <section data-course="${escapeHtml(theme.skin)}" aria-label="เรียนต่อ" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 sm:px-4 sm:py-3.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2.5 sm:gap-4">
+            <div class="min-w-0 flex-1">
+              <div class="text-[14px] font-semibold leading-snug sh-text-accent">เรียนต่อ</div>
+              <div class="text-[14px] font-bold leading-snug text-slate-900 dark:text-slate-100 truncate">
+                ${escapeHtml(matchedCourse.subject || lastVisited.courseKey)}${targetChapter ? ` • ${escapeHtml(targetChapter.title)}` : ""}
+              </div>
             </div>
+            <img src="./assets/home-welcome.svg" alt="" aria-hidden="true" class="w-[92px] h-[72px] shrink-0 object-contain sm:hidden">
           </div>
-          <img src="./assets/home-welcome.svg" alt="" aria-hidden="true" class="w-14 h-10 shrink-0 object-contain sm:w-[72px] sm:h-[48px]">
+          <a href="${resumeHref}"
+             class="mt-3 w-full sm:w-auto inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-xl text-[14px] font-semibold whitespace-nowrap sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
+            เรียนต่อเลย
+          </a>
         </div>
-        <a href="${resumeHref}"
-           class="shrink-0 inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-xl text-[14px] font-semibold whitespace-nowrap sh-btn-accent focus-visible:outline-none focus-visible:ring-2 sh-ring">
-          เรียนต่อเลย
-        </a>
+        <img src="./assets/home-welcome.svg" alt="" aria-hidden="true" class="hidden sm:block w-[132px] h-[88px] shrink-0 object-contain">
       </section>
     `;
   } else {
@@ -955,7 +958,18 @@ function renderHomeView(viewContainer) {
       ${continueCardHtml}
 
       <section aria-label="รายวิชา" class="space-y-2">
-        ${compactCoursesHtml}
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5">
+          <h2 class="text-[14px] font-bold text-slate-900 dark:text-slate-100">รายวิชา</h2>
+          ${courses.length > 6 ? `
+            <a href="#/course/all" class="inline-flex items-center gap-1 min-h-[44px] text-[14px] font-semibold text-blue-700 dark:text-blue-300 hover:text-blue-800 dark:hover:text-blue-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg">
+              ดูรายวิชาทั้งหมด <span aria-hidden="true">(${courses.length})</span>
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+          ` : `<span class="text-xs text-slate-500 dark:text-slate-400">${courses.length} วิชา</span>`}
+        </div>
+        <div class="space-y-2">
+          ${compactCoursesHtml}
+        </div>
       </section>
     </div>
   `;
@@ -1014,7 +1028,9 @@ function renderCourseView(viewContainer, courseKey) {
   if (typeof loadLawFontIfNeeded === "function") {
     loadLawFontIfNeeded(theme.skin);
   }
-  const courseTitle = chapters[0]?.subject || allCourseMaterials[0]?.subject || courseKey;
+  const courseTitle = courseKey === "all"
+    ? "ทุกรายวิชา"
+    : (chapters[0]?.subject || allCourseMaterials[0]?.subject || courseKey);
 
   if (!allCourseMaterials.length && !chapters.length) {
     viewContainer.innerHTML = `
@@ -1060,17 +1076,28 @@ function renderCourseView(viewContainer, courseKey) {
     ])}
 
     <div data-course="${escapeHtml(theme.skin)}" class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <span class="inline-block text-sm font-semibold px-2.5 py-0.5 rounded-full border sh-soft-accent">
-            ${escapeHtml(chapters[0]?.grade || allCourseMaterials[0]?.grade || "")} • ความก้าวหน้ารวม ${courseOverallPct}%
-          </span>
-          <h2 class="font-heading text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
-            ${escapeHtml(courseTitle)}
-          </h2>
+      <section aria-label="ภาพรวมรายวิชา" class="rounded-xl sh-box bg-white dark:bg-slate-900 p-4 sm:p-5">
+        <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div class="min-w-0">
+            <span class="inline-flex items-center text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-full border sh-soft-accent">
+              ${escapeHtml(courseKey === "all" ? `${getCourses().length} วิชา` : (chapters[0]?.grade || allCourseMaterials[0]?.grade || "รายวิชา"))}
+            </span>
+            <h2 class="font-heading text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1.5">
+              ${escapeHtml(courseTitle)}
+            </h2>
+          </div>
+          <div class="shrink-0 text-right">
+            <div class="text-xs sm:text-sm text-slate-600 dark:text-slate-400">ความก้าวหน้ารวม</div>
+            <div class="text-lg font-bold sh-text-accent">${courseOverallPct}%</div>
+          </div>
         </div>
-        <span class="text-sm text-slate-600 dark:text-slate-400">${chapters.length} บทเรียน • ${allCourseMaterials.length} สื่อ</span>
-      </div>
+        <div class="mt-3 w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden" role="progressbar" aria-label="ความก้าวหน้ารวมของ${escapeHtml(courseTitle)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${courseOverallPct}" aria-valuetext="${courseOverallPct}%">
+          <div class="h-full rounded-full transition-all duration-200" style="width: ${courseOverallPct}%; background-color: ${getSubjectStripeColor(courseKey)}"></div>
+        </div>
+        <p class="mt-2.5 text-sm text-slate-600 dark:text-slate-400">
+          ${chapters.length} บทเรียน <span aria-hidden="true">•</span> ${allCourseMaterials.length} สื่อ
+        </p>
+      </section>
 
       <section aria-label="ค้นหาและกรองในรายวิชา" class="rounded-xl sh-box bg-white dark:bg-slate-900 p-3 space-y-2.5">
         <div class="flex items-center gap-2">
@@ -1187,7 +1214,15 @@ function renderCourseView(viewContainer, courseKey) {
     }
 
     dynEl.innerHTML = `
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <section aria-label="บทเรียนใน${escapeHtml(courseTitle)}" class="space-y-3">
+        <div class="flex flex-wrap items-end justify-between gap-1.5">
+          <div>
+            <h3 class="font-heading text-lg font-bold text-slate-900 dark:text-slate-100">บทเรียน</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400">เลือกบทเพื่ออ่านสื่อ ทบทวนการ์ด หรือทำควิซ</p>
+          </div>
+          <span class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">${chapters.length} บท</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         ${chapters.map((ch, idx) => {
           const summary = getChapterProgressSummary(courseKey, ch.chapterKey);
           const isPinned = typeof store.isChapterPinned === "function"
@@ -1286,7 +1321,8 @@ function renderCourseView(viewContainer, courseKey) {
             </article>
           `;
         }).join("")}
-      </div>
+        </div>
+      </section>
     `;
 
     dynEl.querySelectorAll("[data-pin-chapter-key]").forEach((btn) => {
