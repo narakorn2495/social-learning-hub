@@ -10,6 +10,7 @@
   let isOpen = false;
   let pushedModalState = false;
   let lastFocusedEl = null;
+  let appShellWasInert = false;
 
   function ensureModalElement() {
     let modal = document.getElementById("mediaPreviewOverlay");
@@ -73,10 +74,36 @@
     document.getElementById("previewCloseBtn").addEventListener("click", () => {
       closePreview();
     });
-
+    modal.addEventListener("keydown", trapModalTabKey);
     return modal;
   }
 
+  function trapModalTabKey(event) {
+    if (event.key !== "Tab") return;
+
+    const modal = document.getElementById("mediaPreviewOverlay");
+    if (!modal || !isOpen) return;
+
+    const focusable = [...modal.querySelectorAll(
+      'a[href], button:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])'
+    )].filter((element) => !element.hidden && element.getClientRects().length > 0);
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+
+    if (!first) {
+      event.preventDefault();
+      document.getElementById("previewCloseBtn")?.focus();
+      return;
+    }
+
+    if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
   function setLoading(loading) {
     const loader = document.getElementById("previewLoadingState");
     if (!loader) return;
@@ -152,6 +179,11 @@
     modal.classList.remove("hidden");
     modal.classList.add("flex");
     isOpen = true;
+    const appShell = document.getElementById("appShell");
+    if (appShell) {
+      appShellWasInert = appShell.inert;
+      appShell.inert = true;
+    }
 
     // ดัน state ลง history เพื่อให้ปุ่ม back ของมือถือปิด Preview ก่อนเปลี่ยนหน้า
     try {
@@ -181,6 +213,9 @@
     }
 
     isOpen = false;
+    const appShell = document.getElementById("appShell");
+    if (appShell) appShell.inert = appShellWasInert;
+    appShellWasInert = false;
 
     if (!fromPopState && pushedModalState) {
       pushedModalState = false;
@@ -207,6 +242,14 @@
     }
   });
 
+  // Keep programmatic focus inside the modal as a fallback for embedded content.
+  global.addEventListener("focusin", (event) => {
+    if (!isOpen) return;
+    const modal = document.getElementById("mediaPreviewOverlay");
+    if (modal && !modal.contains(event.target)) {
+      document.getElementById("previewCloseBtn")?.focus();
+    }
+  });
   // รองรับปุ่ม back ของมือถือ/เบราว์เซอร์
   global.addEventListener("popstate", () => {
     if (isOpen) {
